@@ -1,6 +1,6 @@
 # fdk-aac (vendored)
 
-Copy of the `master` branch of https://github.com/rafael2k/fdk-aac (607acfc, which merges
+Copy of the `master` branch of https://github.com/rafael2k/fdk-aac (09fdf7b, which merges
 mstorsjo/fdk-aac master of 2026-11-16), i.e. Martin Storsjo's fdk-aac 3.0.0 plus:
 - the xHE-AAC encoder and DRM USAC/AAC decoding support that come with that fork,
 - lower minimum xHE-AAC bit rates (mono 4 kbit/s, stereo 10 kbit/s) and HE-AAC SBR tuning
