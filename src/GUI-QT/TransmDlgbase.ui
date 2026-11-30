@@ -198,6 +198,9 @@ Institute for Communication Technology</string>
              <item>
               <widget class="QwtThermo" name="ProgrInputLevel"/>
              </item>
+             <item>
+              <widget class="QwtThermo" name="ProgrInputLevelR"/>
+             </item>
             </layout>
            </item>
            <item>

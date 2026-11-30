@@ -68,6 +68,13 @@ public:
     _REAL GetLevelMeter() {
         return SignalLevelMeter.Level();
     }
+    /* level of the left and of the right channel */
+    _REAL GetLevelMeterLeft() {
+        return SignalLevelMeterL.Level();
+    }
+    _REAL GetLevelMeterRight() {
+        return SignalLevelMeterR.Level();
+    }
     void SetSoundInterface(CSoundInInterface* device) { pSound = device; }
     void Stop() { if (pSound != nullptr) pSound->Close(); }
     bool InputEnded() { return pSound != nullptr && pSound->IsEof(); }
@@ -79,6 +86,7 @@ protected:
     CSoundInInterface*  pSound;
     CVector<_SAMPLE> vecsSoundBuffer;
     CSignalLevelMeter SignalLevelMeter;
+    CSignalLevelMeter SignalLevelMeterL, SignalLevelMeterR;
     int iSampleRate;
 
     virtual void InitInternal(CParameter& TransmParam);

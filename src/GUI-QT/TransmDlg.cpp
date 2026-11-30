@@ -50,8 +50,10 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 	setupUi(this);
 #if QWT_VERSION < 0x060100
     ProgrInputLevel->setScalePosition(QwtThermo::BottomScale);
+    ProgrInputLevelR->setScalePosition(QwtThermo::BottomScale);
 #else
     ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
+    ProgrInputLevelR->setScalePosition(QwtThermo::LeadingScale);
 #endif
 
 	/* Load transmitter settings */
@@ -69,21 +71,30 @@ TransmDialog::TransmDialog(CTx& ntx, QWidget* parent)
 #if QWT_VERSION < 0x060100
 	ProgrInputLevel->setRange(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Horizontal, QwtThermo::BottomScale);
+	ProgrInputLevelR->setRange(-50.0, 0.0);
+    ProgrInputLevelR->setOrientation(Qt::Horizontal, QwtThermo::BottomScale);
 #else
 	ProgrInputLevel->setScale(-50.0, 0.0);
     ProgrInputLevel->setOrientation(Qt::Horizontal);
     ProgrInputLevel->setScalePosition(QwtThermo::LeadingScale);
+	ProgrInputLevelR->setScale(-50.0, 0.0);
+    ProgrInputLevelR->setOrientation(Qt::Horizontal);
+    ProgrInputLevelR->setScalePosition(QwtThermo::LeadingScale);
 #endif
 	ProgrInputLevel->setAlarmLevel(-5.0);
+	ProgrInputLevelR->setAlarmLevel(-5.0);
 #if QWT_VERSION < 0x060000
 	ProgrInputLevel->setAlarmColor(QColor(255, 0, 0));
 	ProgrInputLevel->setFillColor(QColor(0, 190, 0));
+	ProgrInputLevelR->setAlarmColor(QColor(255, 0, 0));
+	ProgrInputLevelR->setFillColor(QColor(0, 190, 0));
 #else
 	QPalette newPalette = palette();
 	newPalette.setColor(QPalette::Base, newPalette.color(QPalette::Window));
 	newPalette.setColor(QPalette::ButtonText, QColor(0, 190, 0));
 	newPalette.setColor(QPalette::Highlight,  QColor(255, 0, 0));
 	ProgrInputLevel->setPalette(newPalette);
+	ProgrInputLevelR->setPalette(newPalette);
 #endif
 
 	/* Init progress bar for current transmitted picture */
@@ -557,7 +568,8 @@ void TransmDialog::OnTimer()
 	/* Set value for input level meter (only in "start" mode) */
 	if (bIsStarted)
 	{
-		ProgrInputLevel->setValue(tx.GetLevelMeter());
+		ProgrInputLevel->setValue(tx.GetLevelMeterLeft());
+		ProgrInputLevelR->setValue(tx.GetLevelMeterRight());
 
 		string strCPictureName;
         _REAL rCPercent = 0.0;
@@ -1416,6 +1428,7 @@ void TransmDialog::EnableAllControlsForSet()
 
 	/* Reset status bars */
 	ProgrInputLevel->setValue(RET_VAL_LOG_0);
+	ProgrInputLevelR->setValue(RET_VAL_LOG_0);
 	ProgressBarCurPict->setValue(0);
 	TextLabelCurPict->setText("");
 }

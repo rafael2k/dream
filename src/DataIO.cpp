@@ -52,6 +52,11 @@ void CReadData::ProcessDataInternal(CParameter& Parameters)
 
     /* Update level meter */
     SignalLevelMeter.Update((*pvecOutputData));
+    for (int i = 0; i + 1 < iOutputBlockSize; i += 2)
+    {
+        SignalLevelMeterL.Update(_REAL((*pvecOutputData)[i]));
+        SignalLevelMeterR.Update(_REAL((*pvecOutputData)[i + 1]));
+    }
 }
 
 void CReadData::InitInternal(CParameter& Parameters)
@@ -70,6 +75,8 @@ void CReadData::InitInternal(CParameter& Parameters)
 
     /* Init level meter */
     SignalLevelMeter.Init(0);
+    SignalLevelMeterL.Init(0);
+    SignalLevelMeterR.Init(0);
 }
 
 /* Receiver ----------------------------------------------------------------- */

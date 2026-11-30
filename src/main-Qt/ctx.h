@@ -35,6 +35,8 @@ public:
     virtual bool CanEncode(int);
     virtual _REAL GetCarrierOffset();
     virtual int GetLevelMeter();
+    int GetLevelMeterLeft();
+    int GetLevelMeterRight();
     virtual bool GetTransmissionStatus(std::string, _REAL);
     virtual int GetFrequency() override;
 

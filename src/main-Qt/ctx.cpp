@@ -172,6 +172,16 @@ _REAL CTx::GetCarrierOffset()
     return tx.GetCarOffset();
 }
 
+int CTx::GetLevelMeterLeft()
+{
+    return tx.GetReadData()->GetLevelMeterLeft();
+}
+
+int CTx::GetLevelMeterRight()
+{
+    return tx.GetReadData()->GetLevelMeterRight();
+}
+
 int CTx::GetLevelMeter()
 {
     return tx.GetReadData()->GetLevelMeter();
