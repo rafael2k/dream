@@ -28,6 +28,7 @@
 
 #include "DrmTransmitter.h"
 #include <sstream>
+#include <cstdlib>
 
 CDRMTransmitter::CDRMTransmitter(CSettings *nPsettings)
     : CDRMTransceiver(nPsettings), ReadData(), TransmitData(),
@@ -155,6 +156,21 @@ CDRMTransmitter::CDRMTransmitter(CSettings *nPsettings)
 CDRMTransmitter::~CDRMTransmitter() {}
 
 void CDRMTransmitter::process() {
+  if (IsMDIInput()) {
+    /* MSC, FAC and SDC come from the content server */
+    MDIMSCSource.ReadData(Parameters, AudSrcBuf);
+    MSCMLCEncoder.ProcessData(Parameters, AudSrcBuf, MLCEncBuf);
+    SymbInterleaver.ProcessData(Parameters, MLCEncBuf, IntlBuf);
+    MDIFACSource.ReadData(Parameters, GenFACDataBuf);
+    FACMLCEncoder.ProcessData(Parameters, GenFACDataBuf, FACMapBuf);
+    MDISDCSource.ReadData(Parameters, GenSDCDataBuf);
+    SDCMLCEncoder.ProcessData(Parameters, GenSDCDataBuf, SDCMapBuf);
+    OFDMCellMapping.ProcessData(Parameters, IntlBuf, FACMapBuf, SDCMapBuf, CarMapBuf);
+    OFDMModulation.ProcessData(Parameters, CarMapBuf, OFDMModBuf);
+    TransmitData.WriteData(Parameters, OFDMModBuf);
+    return;
+  }
+
   /*
       The hand over of data is done via an intermediate-buffer. The calling
       convention is always "input-buffer, output-buffer". Additional, the
@@ -243,14 +259,82 @@ bool CDRMTransmitter::CanSoftStopExit() {
   return false; /* Signal to continue the normal operation */
 }
 
+/* Take the channel and the services from the first super frame of the MDI input */
+void CDRMTransmitter::InitMDI() {
+  if (!MDISource.IsOpen() && !MDISource.Open(strMDIIn))
+    throw string("MDI input: can not open " + strMDIIn);
+  MDIFeeder.SetSource(&MDISource);
+  MDIFeeder.Rewind();
+  std::cerr << "MDI input: waiting for " << strMDIIn << std::endl;
+  if (!MDIFeeder.Prepare())
+    throw string("MDI input: no FAC and SDC received from " + strMDIIn);
+
+  CFACReceive FACReceive;
+  CSDCReceive SDCReceive;
+  if (!FACReceive.FACParam(&MDISource.FAC(), Parameters))
+    throw string("MDI input: bad FAC");
+  if (MDISource.HasRobMode())
+    Parameters.SetWaveMode(MDISource.RobMode());
+  /* the SDC block size depends on the mode, the bandwidth and the SDC modulation */
+  Parameters.InitCellMapTable(Parameters.GetWaveMode(), Parameters.GetSpectrumOccup());
+  /* the number of SDC bits per super frame is worked out when the SDC encoder is initialised */
+  OFDMCellMapping.Init(Parameters, CarMapBuf);
+  SDCMLCEncoder.Init(Parameters, SDCMapBuf);
+  const CSDCReceive::ERetStatus eSDC = SDCReceive.SDCParam(&MDISource.SDC(), Parameters);
+  if (eSDC != CSDCReceive::SR_OK)
+    throw string(eSDC == CSDCReceive::SR_BAD_CRC
+                     ? "MDI input: SDC with a bad CRC (the SDC from the content server has " +
+                           std::to_string(MDISource.SDC().Size()) + " bits, this channel needs " +
+                           std::to_string(Parameters.iNumSDCBitsPerSFrame) + ")"
+                     : "MDI input: SDC with data Dream does not accept");
+
+  for (int i = 0; i < MAX_NUM_STREAMS; i++)
+    if (Parameters.Stream[i].iLenPartA + Parameters.Stream[i].iLenPartB > 0)
+      std::cerr << "MDI input: stream " << i << ": " << Parameters.Stream[i].iLenPartA
+                << " + " << Parameters.Stream[i].iLenPartB << " bytes, protection "
+                << Parameters.MSCPrLe.iPartA << "/" << Parameters.MSCPrLe.iPartB << std::endl;
+  std::cerr << "MDI input: robustness mode " << char('A' + Parameters.GetWaveMode())
+            << ", " << Parameters.GetSpectrumOccup() << " spectrum occupancy" << std::endl;
+}
+
+std::string CDRMTransmitter::MDIStatus() {
+  if (!IsMDIInput())
+    return std::string();
+  std::ostringstream o;
+  if (!MDISource.IsOpen())
+    o << "not connected";
+  else
+    o << MDISource.Frames() << " frames, " << MDISource.Lost() << " lost, "
+      << MDISource.Duplicates() << " duplicate, " << MDISource.Errors() << " bad, "
+      << MDIFeeder.Underruns() << " underruns";
+  return o.str();
+}
+
+std::string CDRMTransmitter::MDIChannel() {
+  static const char *const bandwidth[] = {"4.5", "5", "9", "10", "18", "20"};
+  const int so = int(Parameters.GetSpectrumOccup());
+  std::ostringstream o;
+  o << "mode " << char('A' + int(Parameters.GetWaveMode())) << ", "
+    << (so >= 0 && so < 6 ? bandwidth[so] : "?") << " kHz";
+  Parameters.Lock();
+  const std::string label = Parameters.Service[0].strLabel;
+  Parameters.Unlock();
+  if (!label.empty())
+    o << ", service \"" << label << "\"";
+  return o.str();
+}
+
 void CDRMTransmitter::Init() {
 
   /* Fetch new sample rate if any */
   Parameters.FetchNewSampleRate();
 
+  if (IsMDIInput())
+    InitMDI();
+
   /* The xHE-AAC audio entity (SDC type 9) does not fit in the 4-QAM SDC of
      the narrow channels and of robustness mode D: use the 16-QAM SDC then */
-  if (Parameters.eSDCCodingScheme == CS_1_SM &&
+  if (!IsMDIInput() && Parameters.eSDCCodingScheme == CS_1_SM &&
       Parameters.Service[0].AudioParam.eAudioCoding == CAudioParam::AC_xHE_AAC) {
     std::cerr << "xHE-AAC needs the 16-QAM SDC: using sdc=CS_2_SM" << std::endl;
     Parameters.eSDCCodingScheme = CS_2_SM;
@@ -268,12 +352,22 @@ void CDRMTransmitter::Init() {
 
   MSCMLCEncoder.Init(Parameters, MLCEncBuf);
   SymbInterleaver.Init(Parameters, IntlBuf);
-  GenerateFACData.Init(Parameters, GenFACDataBuf);
   FACMLCEncoder.Init(Parameters, FACMapBuf);
-  GenerateSDCData.Init(Parameters, GenSDCDataBuf);
   OFDMModulation.Init(Parameters, OFDMModBuf);
-  AudioSourceEncoder.Init(Parameters, AudSrcBuf);
-  ReadData.Init(Parameters, DataBuf);
+  if (IsMDIInput()) {
+    MDIFACSource.SetFeeder(&MDIFeeder);
+    MDISDCSource.SetFeeder(&MDIFeeder);
+    MDIMSCSource.SetFeeder(&MDIFeeder);
+    MDIFACSource.Init(Parameters, GenFACDataBuf);
+    MDISDCSource.Init(Parameters, GenSDCDataBuf);
+    MDIMSCSource.SetBits(MSCMLCEncoder.GetInputBits());
+    MDIMSCSource.Init(Parameters, AudSrcBuf);
+  } else {
+    GenerateFACData.Init(Parameters, GenFACDataBuf);
+    GenerateSDCData.Init(Parameters, GenSDCDataBuf);
+    AudioSourceEncoder.Init(Parameters, AudSrcBuf);
+    ReadData.Init(Parameters, DataBuf);
+  }
   TransmitData.Init(Parameters);
 
   /* (Re)Initialization of the buffers */
@@ -299,6 +393,9 @@ void CDRMTransmitter::LoadSettings() {
 
   const char *Transmitter = "Transmitter";
   std::ostringstream oss;
+
+  /* MDI input address (--mdiin), empty for the normal transmitter */
+  strMDIIn = s.Get("command", "mdiin", string());
   string value, service;
 
   /* Sound card audio sample rate */

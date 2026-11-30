@@ -51,3 +51,16 @@ stereo, HE-AAC v2. Unit tests: `DreamTests/XheAacTests.pro` (12),
   protection 0 and 1, and mode A 4.5 kHz, at 4-6 kbit/s. Below 6 kbit/s needs the vendored fdk-aac
   (the stock open-source xHE-AAC encoder fails to open under 6 kbit/s because the SBR tuning table
   starts there); audio quality at 4 kbit/s is not assessed.
+
+## MDI input (`--mdiin`)
+
+Instead of encoding local audio, the transmitter can take its multiplex (FAC, SDC and MSC) from a
+content server over MDI (DCP, AF/PFT over UDP, TCP or a file) and only do the channel coding and the
+modulation. The content server of the BBC (https://github.com/rafael2k/wscs, `mdigen`) can produce
+DRM AAC, HE-AAC, HE-AAC v2 and xHE-AAC, several services and data (MOT slideshow).
+
+    dream --mdiin dump.mdi -O -            # console (no X needed), raw s16le stereo on stdout
+    dream --mdiin 127.0.0.1:9998           # UDP; without --mdiin the normal transmitter
+
+With a display a small window shows the address, the output device, Start/Stop and the state of the
+input. See docs/MDI-INPUT-DESIGN.md.

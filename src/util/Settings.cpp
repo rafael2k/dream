@@ -240,6 +240,12 @@ CSettings::ParseArguments(int argc, char **argv)
 				bIsReceiver = false;
 				break;
 			}
+			/* MDI input means modulator, a transmitter */
+			if (string(argv[i]) == "--mdiin")
+			{
+				bIsReceiver = false;
+				break;
+			}
 		}
 	}
 
@@ -517,9 +523,7 @@ CSettings::ParseArguments(int argc, char **argv)
 		if (GetStringArgument(argc, argv, i, "--mdiin", "--mdiin",
 							  strArgument))
 		{
-			cerr <<
-                "modulator mode not implemented yet, perhaps you wanted rsiin"
-				<< endl;
+			Put("command", "mdiin", strArgument);
 			continue;
 		}
 

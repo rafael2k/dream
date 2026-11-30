@@ -88,6 +88,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.h \
         src/GUI-QT/OpusCodecParams.h \
         src/GUI-QT/AACCodecParams.h \
+        src/GUI-QT/MDITxDlg.h \
         src/GUI-QT/TransmDlg.h
     SOURCES += \
         src/GUI-QT/AnalogDemDlg.cpp \
@@ -110,6 +111,7 @@ contains(QT,gui) {
         src/GUI-QT/StationsDlg.cpp \
         src/GUI-QT/OpusCodecParams.cpp \
         src/GUI-QT/AACCodecParams.cpp \
+        src/GUI-QT/MDITxDlg.cpp \
         src/GUI-QT/TransmDlg.cpp \
         src/GUI-QT/main.cpp
 }
@@ -481,6 +483,7 @@ HEADERS += \
     src/MDI/MDIDefinitions.h \
     src/MDI/MDIInBuffer.h \
     src/MDI/MDIRSCI.h \
+    src/MDI/MDISource.h \
     src/MDI/MDITagItemDecoders.h \
     src/MDI/MDITagItems.h \
     src/MDI/PacketInOut.h \
@@ -611,6 +614,7 @@ SOURCES += \
     src/MDI/MDIDecode.cpp \
     src/MDI/MDIInBuffer.cpp \
     src/MDI/MDIRSCI.cpp \
+    src/MDI/MDISource.cpp \
     src/MDI/MDITagItemDecoders.cpp \
     src/MDI/MDITagItems.cpp \
     src/MDI/PacketSinkFile.cpp \

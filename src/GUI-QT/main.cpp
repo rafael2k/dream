@@ -43,6 +43,7 @@
 #include "../util/Settings.h"
 #include "fdrmdialog.h"
 #include "TransmDlg.h"
+#include "MDITxDlg.h"
 #include "DialogUtil.h"
 
 using namespace std;
@@ -139,7 +140,13 @@ void txgc(CSettings &Settings, QCoreApplication &app, bool gui = true)
   trx = new CTx(DRMTransmitter);
   Worker worker(trx);
   QObject::connect(&worker, SIGNAL(finished()), &app, SLOT(quit()), Qt::QueuedConnection);
-  if (gui) {
+  if (gui && !Settings.Get("command", "mdiin", string()).empty()) {
+    /* MDI input (--mdiin): the transmitter has nothing to set up, a simple window */
+    dynamic_cast<CTx*>(trx)->SetWaitForStart(true);
+    trx->LoadSettings();
+    MDITxDialog *pMdiDlg = new MDITxDialog(*dynamic_cast<CTx*>(trx));
+    pMdiDlg->show();
+  } else if (gui) {
     dynamic_cast<CTx*>(trx)->SetWaitForStart(true); // transmit only after the Start button
     TransmDialog *pMainDlg = new TransmDialog(*dynamic_cast<CTx*>(trx));
     trx->LoadSettings(); // load settings after GUI initialised so LoadSettings
@@ -193,6 +200,13 @@ int main(int argc, char **argv) {
     bool gui = (Settings.Get("command", "gui", string()) == "true");
     string mode = Settings.Get("command", "mode", string());
 
+#if defined(__unix__) && !defined(__APPLE__)
+    /* no display (a server, a ssh session): the MDI modulator needs no window, use the console */
+    if (gui && mode == "transmit" && !Settings.Get("command", "mdiin", string()).empty() &&
+        getenv("DISPLAY") == nullptr && getenv("WAYLAND_DISPLAY") == nullptr)
+      gui = false;
+#endif
+
     if (gui) {
       QApplication app(argc, argv);
       platform_init(app);
@@ -219,7 +233,7 @@ int main(int argc, char **argv) {
       if (mode == "receive") {
         consolerx(Settings, app);
       } else if (mode == "transmit") {
-        txgc(Settings, app);
+        txgc(Settings, app, false);
       } else {
         string usage(Settings.UsageArguments());
         for (;;) {

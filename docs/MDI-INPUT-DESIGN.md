@@ -1,6 +1,18 @@
 # MDI input ("modulator mode", `--mdiin`) for the Dream transmitter
 
-Status: design, nothing implemented yet. Date: 2026-11-30.
+Status: implemented (first version), tested in loopback with the wscs content server. Date: 2026-11-30.
+
+Implementation notes:
+- `src/MDI/MDISource.{h,cpp}`: `CMDISource` (DCP/PFT in, tag decoding) and `CMDIFeeder` with the three
+  source modules. FAC, SDC and MSC are asked for by different modules at different moments (the
+  interleaver asks for the MSC ahead of the FAC, the SDC before the first FAC of a super frame), so
+  every one has its own position in a queue of logical frames. The SDC is taken from the next logical
+  frame which carries an `sdc_` tag (TS 102 820: mandatory only in every third packet).
+- The FAC identity of the content server is passed through unchanged (ES 201 980: `00` = first FAC,
+  AFS index valid).
+- Console: no `DISPLAY` means console mode, a status line every 10 s. With a display, a small window
+  (`src/GUI-QT/MDITxDlg`): address, output, Start/Stop, live channel and frame counters.
+- `dream -t --mdiin <addr> [-O <out>]`; `--mdiin` alone also selects the transmitter.
 
 ## Goal
 

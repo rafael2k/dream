@@ -41,6 +41,7 @@
 #include "sourcedecoders/AudioSourceEncoder.h"
 #include "sound/soundfactory.h"
 #include "DrmTransceiver.h"
+#include "MDI/MDISource.h"
 #include "Parameter.h"
 
 /* Classes ********************************************************************/
@@ -78,6 +79,22 @@ public:
     {
         return rDefCarOffset;
     }
+    /* MDI input (modulator mode): the FAC, SDC and MSC come from a content server, see
+       docs/MDI-INPUT-DESIGN.md. An empty address is the normal transmitter with audio input. */
+    void SetMDIInput(const std::string& strAddress) {
+        if (strAddress != strMDIIn)
+            MDISource.Close();
+        strMDIIn = strAddress;
+    }
+    const std::string& GetMDIInput() const { return strMDIIn; }
+    bool IsMDIInput() const { return !strMDIIn.empty(); }
+    CMDISource* GetMDISource() { return &MDISource; }
+    CMDIFeeder* GetMDIFeeder() { return &MDIFeeder; }
+    /* what the MDI input is doing, for the console and the window of the MDI mode */
+    std::string MDIStatus();
+    std::string MDIChannel();
+    void SetLastError(const std::string& s) { strLastError = s; }
+    std::string GetLastError() const { return strLastError; }
     virtual bool IsReceiver() const { return false; }
     virtual bool IsTransmitter() const { return true; }
 
@@ -86,6 +103,7 @@ public:
     {
         ReadData.Stop();
         TransmitData.Stop();
+        MDISource.Close();
     }
     bool CanSoftStopExit();
 
@@ -122,6 +140,16 @@ protected:
     COFDMCellMapping OFDMCellMapping;
     COFDMModulation OFDMModulation;
     CTransmitData TransmitData;
+
+    /* MDI input */
+    std::string strMDIIn;
+    std::string strLastError;
+    CMDISource MDISource;
+    CMDIFeeder MDIFeeder;
+    CMDIFACSource MDIFACSource;
+    CMDISDCSource MDISDCSource;
+    CMDIMSCSource MDIMSCSource;
+    void InitMDI();
 
     _REAL rDefCarOffset;
     bool bUseUEP;

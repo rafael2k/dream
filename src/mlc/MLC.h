@@ -78,6 +78,9 @@ public:
     CMLCEncoder() {}
     virtual ~CMLCEncoder() {}
 
+    /* number of useful bits per frame, the MSC input of the MDI mode needs to be this long */
+    int GetInputBits() const { return iInputBlockSize; }
+
 protected:
     CConvEncoder		ConvEncoder[MC_MAX_NUM_LEVELS];
     /* Two different types of interleaver table */

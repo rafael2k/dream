@@ -1,5 +1,6 @@
 #include <QEventLoop>
 #include <QThread>
+#include <ctime>
 #include "ctx.h"
 #include "../DrmTransmitter.h"
 
@@ -44,10 +45,17 @@ CTx::run()
                 eRunState = RUNNING;
 
                 /* Start the transmitter run routine */
+                time_t tLastStatus = time(nullptr);
                 do
                 {
                     tx.process();
                     eventLoop.processEvents();
+                    if (tx.IsMDIInput() && time(nullptr) - tLastStatus >= 10)
+                    {
+                        /* the console has no window: say what is going on now and then */
+                        tLastStatus = time(nullptr);
+                        qInfo("MDI %s: %s", tx.MDIChannel().c_str(), tx.MDIStatus().c_str());
+                    }
                 } while (eRunState == RUNNING && !tx.CanSoftStopExit() && !bQuit);
             }
             while (eRunState == RESTART && !bQuit);
@@ -58,10 +66,12 @@ CTx::run()
         catch (CGenErr GenErr)
         {
             qDebug("%s", GenErr.strError.c_str());
+            tx.SetLastError(GenErr.strError);
         }
         catch (string strError)
         {
             qDebug("%s", strError.c_str());
+            tx.SetLastError(strError);
         }
         eRunState = STOPPED;
     } while (bWaitForStart && !bQuit);
@@ -245,4 +255,29 @@ void CTx::SetCarrierOffset(_REAL r)
 void CTx::SetIQOutput(int n)
 {
     tx.GetTransData()->SetIQOutput(CTransmitData::EOutFormat(n));
+}
+
+void CTx::SetMDIInput(const std::string& s)
+{
+    tx.SetMDIInput(s);
+}
+
+std::string CTx::GetMDIInput()
+{
+    return tx.GetMDIInput();
+}
+
+std::string CTx::MDIStatus()
+{
+    return tx.MDIStatus();
+}
+
+std::string CTx::MDIChannel()
+{
+    return tx.MDIChannel();
+}
+
+std::string CTx::GetLastError()
+{
+    return tx.GetLastError();
 }

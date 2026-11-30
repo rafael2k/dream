@@ -18,6 +18,12 @@ public:
     /* With the window the transmitter thread stays alive and waits for Restart() (the
        Start button) instead of transmitting as soon as the program starts */
     void SetWaitForStart(bool b) { bWaitForStart = b; }
+    /* MDI input (modulator mode) */
+    void SetMDIInput(const std::string& s);
+    std::string GetMDIInput();
+    std::string MDIStatus();
+    std::string MDIChannel();
+    std::string GetLastError();
     /* ask the thread to end (also when it waits for a start) */
     void Quit() { bQuit = true; }
 
