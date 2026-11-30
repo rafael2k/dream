@@ -467,7 +467,7 @@ void CDRMTransmitter::LoadSettings() {
     /* AAC: SBR (HE-AAC) and the AAC sampling rate (12000 or 24000, the output
        rate is twice that with SBR) */
     Service.AudioParam.eSBRFlag =
-        s.Get(service, "sbr", int(0)) ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED;
+        s.Get(service, "sbr", int(1)) ? CAudioParam::SB_USED : CAudioParam::SB_NOT_USED;
     Service.AudioParam.eAudioSamplRate =
         (s.Get(service, "audiosamplerate", int(24000)) == 12000) ? CAudioParam::AS_12KHZ
                                                                  : CAudioParam::AS_24KHZ;
@@ -724,10 +724,11 @@ void CDRMTransmitter::SaveSettings() {
     s.Put(service, "codec", value);
 
     /* Audio channels */
+    /* a std::string: a const char* would pick the bool overload of Put and save "1" */
     s.Put(service, "audiomode",
-          Service.AudioParam.eAudioMode == CAudioParam::AM_MONO
+          string(Service.AudioParam.eAudioMode == CAudioParam::AM_MONO
               ? "mono"
-              : (Service.AudioParam.eAudioMode == CAudioParam::AM_P_STEREO ? "pstereo" : "stereo"));
+              : (Service.AudioParam.eAudioMode == CAudioParam::AM_P_STEREO ? "pstereo" : "stereo")));
     s.Put(service, "sbr", Service.AudioParam.eSBRFlag == CAudioParam::SB_USED ? 1 : 0);
     s.Put(service, "audiosamplerate",
           Service.AudioParam.eAudioSamplRate == CAudioParam::AS_12KHZ ? 12000 : 24000);

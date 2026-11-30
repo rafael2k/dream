@@ -448,6 +448,16 @@ void CRx::MuteAudio(bool b)
     rx.GetWriteData()->MuteAudio(b);
 }
 
+int CRx::GetAudioGain()
+{
+    return rx.GetWriteData()->GetAudioGainDb();
+}
+
+void CRx::SetAudioGain(int iDb)
+{
+    rx.GetWriteData()->SetAudioGainDb(iDb);
+}
+
 void CRx::SetReverberationEffect(bool b)
 {
     return rx.GetAudSorceDec()->SetReverbEffect(b);

@@ -832,14 +832,17 @@ bool CSoundInPulse::Init(int iNewSampleRate, int iNewBufferSize, bool bNewBlocki
         bChanged = true;
     }
     else {
-        if (iBufferSize != iNewBufferSize)
+        /* The stream is gone after Close() (the transmitter stops and starts again with
+           the same rate and buffer size): open it again */
+        if (pa_s == nullptr) {
+            iBufferSize = iNewBufferSize;
+            Init_HW();
+            bChanged = true;
+        }
+        else if (iBufferSize != iNewBufferSize)
         {
             /* Save buffer size */
             iBufferSize = iNewBufferSize;
-
-	    if(pa_s == nullptr) {
-        	Init_HW();
-	    }
 
             /* Set buffer size */
             SetBufferSize_HW();

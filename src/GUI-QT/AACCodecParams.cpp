@@ -195,6 +195,23 @@ void AACCodecParams::ApplyConstraints(void)
     CheckBoxSBR->blockSignals(bS);
 }
 
+void AACCodecParams::Refresh(void)
+{
+    Parameters.Lock();
+    const CAudioParam::EAudioMode eMode = Parameters.Service[iShortID].AudioParam.eAudioMode;
+    Parameters.Unlock();
+    const bool bM = RadioButtonChannelsMono->blockSignals(true);
+    const bool bS = RadioButtonChannelsStereo->blockSignals(true);
+    const bool bP = RadioButtonChannelsParametricStereo->blockSignals(true);
+    RadioButtonChannelsMono->setChecked(eMode == CAudioParam::AM_MONO);
+    RadioButtonChannelsStereo->setChecked(eMode == CAudioParam::AM_STEREO);
+    RadioButtonChannelsParametricStereo->setChecked(eMode == CAudioParam::AM_P_STEREO);
+    RadioButtonChannelsMono->blockSignals(bM);
+    RadioButtonChannelsStereo->blockSignals(bS);
+    RadioButtonChannelsParametricStereo->blockSignals(bP);
+    ApplyConstraints();
+}
+
 void AACCodecParams::Toggle(void)
 {
 	bWasVisible = isVisible();

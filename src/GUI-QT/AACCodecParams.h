@@ -39,6 +39,8 @@ public:
     AACCodecParams(CSettings&, CParameter&, int iShortID, QWidget* parent = nullptr);
 	virtual ~AACCodecParams();
 	void Toggle(void);
+	/* show the current parameters (another codec may have changed them) */
+	void Refresh(void);
 	void Show(bool bShow);
 
 protected:

@@ -1566,6 +1566,7 @@ CDRMReceiver::LoadSettings()
 
     /* Mute audio flag */
     WriteData.MuteAudio(s.Get("Receiver", "muteaudio", false));
+    WriteData.SetAudioGainDb(s.Get("Receiver", "audiogain", int(0)));
 
     /* Output to File */
     str = s.Get("command", "writewav");
@@ -1695,6 +1696,7 @@ CDRMReceiver::SaveSettings()
 
     /* Mute audio flag */
     s.Put("Receiver", "muteaudio", WriteData.GetMuteAudio());
+    s.Put("Receiver", "audiogain", int(WriteData.GetAudioGainDb()));
 
     /* Reverberation */
     s.Put("Receiver", "reverb", AudioSourceDecoder.GetReverbEffect());

@@ -1458,6 +1458,43 @@
            </layout>
           </item>
           <item>
+           <layout class="QHBoxLayout" name="horizontalLayoutAudioGain">
+            <item>
+             <widget class="QLabel" name="LabelAudioGain">
+              <property name="text">
+               <string>Volume</string>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QSlider" name="SliderAudioGain">
+              <property name="toolTip">
+               <string>Audio output gain (0 to +24 dB)</string>
+              </property>
+              <property name="minimum">
+               <number>0</number>
+              </property>
+              <property name="maximum">
+               <number>24</number>
+              </property>
+              <property name="pageStep">
+               <number>3</number>
+              </property>
+              <property name="orientation">
+               <enum>Qt::Horizontal</enum>
+              </property>
+             </widget>
+            </item>
+            <item>
+             <widget class="QLabel" name="LabelAudioGainValue">
+              <property name="text">
+               <string>+0 dB</string>
+              </property>
+             </widget>
+            </item>
+           </layout>
+          </item>
+          <item>
            <layout class="QHBoxLayout" name="_28">
             <property name="spacing">
              <number>6</number>
