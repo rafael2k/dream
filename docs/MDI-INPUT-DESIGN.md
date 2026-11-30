@@ -1,0 +1,146 @@
+# MDI input ("modulator mode", `--mdiin`) for the Dream transmitter
+
+Status: design, nothing implemented yet. Date: 2026-11-30.
+
+## Goal
+
+Dream's transmitter builds one service on one stream from local audio. Multi-service, audio plus
+data (slideshow) and stream splits are the job of a content server. We use the open source BBC
+content server (`git@github.com:rafael2k/wscs.git`, `mdigen`), and Dream takes its multiplex over
+MDI and only does the modulation:
+
+    mdigen (content server)  --MDI/DCP (PFT/AF over UDP, TCP or file)-->  dream --mdiin  -->  OFDM out
+
+Today `--mdiin` only prints "modulator mode not implemented yet" (`src/util/Settings.cpp`).
+
+## What already exists in Dream
+
+`src/MDI` was written for the receiver (`--rsiin`, the receiver reads RSCI/MDI instead of demodulating):
+
+- `CUpstreamDI` (`MDIRSCI.cpp`): `SetOrigin()` opens a file or UDP/TCP source, PFT reassembly
+  (`Pft.cpp`), AF packets queued in `CMDIInBuffer`.
+- `CTagPacketDecoderMDI`: decodes the tags `ptyp`, `dlfc`, `*fac`, `*sdc`, `robm`, `strN`, `sdci`.
+- `CDecodeRSIMDI::ProcessDataInternal`: checks `dlfc` for duplicates and out-of-order packets, copies
+  FAC (72 bits), SDC (any bit length) and stream bytes into output vectors.
+- `CFACReceive::FACParam` and `CSDCReceive::SDCParam` turn FAC and SDC bits into `CParameter`
+  (robustness mode, spectrum occupancy, MSC mode, protection, services, stream lengths, audio params).
+
+So the parser, the PFT reassembly, the sockets and the FAC/SDC-to-parameters decoders can be reused.
+No MDI parser has to be written.
+
+## Transmit chain, what is replaced
+
+Current (`CDRMTransmitter::process`):
+
+    ReadData -> AudioSourceEncoder -> MSCMLCEncoder -> SymbInterleaver ----------\
+    GenerateFACData -> FACMLCEncoder ---------------------------------------------> OFDMCellMapping -> OFDMModulation -> TransmitData
+    GenerateSDCData -> SDCMLCEncoder --------------------------------------------/
+
+New MDI mode: the three generators (`ReadData`/`AudioSourceEncoder`, `GenerateFACData`,
+`GenerateSDCData`) are replaced by one source module, `CMDISource`. Everything from the MLC
+encoders on stays unchanged.
+
+    CMDISource: DCP/PFT in -> tag decode -> { FAC bits (72), SDC bits, MSC stream bytes (per stream) }
+        FAC bits  -> FACMLCEncoder (as GenerateFACData's output)
+        SDC bits  -> SDCMLCEncoder (as GenerateSDCData's output)
+        MSC bytes -> MSCMLCEncoder (as AudioSourceEncoder's output, one block of A+B bytes per frame)
+
+The MSC buffer is the existing `AudSrcBuf` layout: part A bytes then part B bytes for each stream,
+exactly `iLenPartA + iLenPartB` per 400 ms frame (the content server already produces this in `strN`).
+
+## Parameters come from the stream
+
+The transmitter's `CParameter` is built from the received FAC/SDC, not from `Dream.ini`:
+
+1. Wait for the first valid frame (FAC, and SDC when it is present: the SDC goes out once per
+   superframe, not in every frame).
+2. `CFACReceive::FACParam` gives robustness mode, spectrum occupancy, interleaver depth, MSC and SDC
+   coding scheme, number of services. `robm` tag gives the mode.
+3. `CSDCReceive::SDCParam` gives protection levels, stream lengths (type 1), services and audio
+   configuration (type 9 incl. xHE-AAC), labels.
+4. Then `InitCellMapTable`, and `Init()` of the MLC, interleaver and cell mapping modules, as
+   `CDRMTransmitter::Init` does now.
+5. Re-init if FAC/SDC content changes the channel configuration (reconfiguration index); until then
+   frames that do not match the configured sizes are dropped (counted in the log).
+
+Local settings stay local: output device, sample rate, carrier offset, I/Q format, amplified output.
+
+## Timing
+
+The transmitter is clocked by the sound output (blocking write), the content server by its own clock
+(`transmission_offset` in `services.xml`). Handled with a small queue of AF frames (3 to 4 frames):
+
+- Underrun: send a frame of zeros (all-zero MSC, last FAC/SDC repeated) and log it, never stall the
+  output, so the transmitter keeps sync.
+- Overrun: drop the oldest frame.
+- `dlfc` gaps larger than 1 are logged as lost frames.
+
+## Interface
+
+- `dream -t --mdiin <addr>`: the address is whatever `CUpstreamDI::SetOrigin` accepts (file, or
+  `udp://[group@]ip:port`, tcp). Also read from `Dream.ini` (`[command] mdiin`).
+- Two front ends, same engine: console (`dream -t --mdiin <addr>`, no Qt window, status lines on
+  stderr, Ctrl-C to stop) and, in the Qt TX program, a simple dialog for MDI mode: the MDI address,
+  Start/Stop, the output device, and read-only status (received frames, lost frames, underruns,
+  robustness mode, bandwidth, service labels, output level bar).
+- `--mdiout` (content server mode) stays unimplemented: that is mdigen's job.
+
+## Code plan (Dream)
+
+1. `src/MDI/MDISource.{h,cpp}`: `CMDISource` (new, small): owns a `CUpstreamDI`-like source and
+   `CTagPacketDecoderMDI`, with `ReadFrame()` returning FAC bits, SDC bits and stream bytes, plus the
+   queue and the underrun handling above. Reuses the `dlfc` check from `CDecodeRSIMDI`.
+2. `CDRMTransmitter`: a `bMDIInput` mode. `Init()` waits for and applies the first frame's parameters;
+   `process()` runs the MDI branch of the chain.
+3. `Settings.cpp`: `--mdiin` stores the address (no more error text); `main` runs the console loop.
+4. Docs: `docs/TRANSMIT-AAC.md`, add the MDI mode.
+
+## Test plan
+
+- No hardware: `mditestgenerator` (wscs, built without ALSA/fdk, test audio from files) writes MDI to a
+  pcap/mdi file, or to UDP on localhost. `dream -t --mdiin dump.mdi` writes I/Q to a file or null sink.
+- Decode check: feed that I/Q to Dream's receiver (`-f`) and compare label, services and audio with
+  what the generator was configured with. Also compare against `dream --rsiin` on the same MDI file
+  (the receiver already decodes it directly, so FAC/SDC content can be cross-checked).
+- Underrun/overrun: stop and restart the generator, pause it, send duplicate packets, shuffle packets.
+- Channel changes: mode A to B, bandwidth changes, mid-stream.
+
+## wscs side: xHE-AAC (and HE-AAC) in the content server
+
+Findings from reading `wscs` on 2026-11-30:
+
+- It had never been compiled with a current toolchain. Fixed and pushed to `main` (`<cstdint>`,
+  `SOCKET` typedef, guarded `INVALID_SOCKET`); `mdigen` now builds and starts.
+- `mdigen/FDKAudioSCE.cpp` is a stub: all encoder calls are commented out and `ReConfigure()`
+  returns early (`if (ErrorStatus == 0) { can't open encoder }` always triggers). The live audio
+  input path is therefore not functional today. `CTAudioFileSCE`/`CTAudioMemSCE` use a prebuilt
+  audio-in-memory path (8710 lines of generated data), not live encoding.
+- `sdixml` only knows `audio_coding` AAC, CELP and HVXC (`ServiceComponent.h`), and `SdcElement::Type9`
+  writes the plain audio entity. xHE-AAC (and Opus) need: the extra `audio_coding` value, the xHE
+  variant of SDC data entity type 9 (as in Dream's `CSDCReceive::DataEntityType9`/transmit side), and
+  the XML schema/config keys for them.
+- The audio superframe must be built the DRM way (fdk-aac DRM transport of our vendored fork: the
+  encoder part used by `src/sourcedecoders/fdk_aac_enc_codec.cpp` in Dream). Mono xHE-AAC from 4 kbit/s,
+  stereo (parametric) from 10 kbit/s, needs the 16-QAM SDC on narrow channels and mode D.
+
+Plan for wscs:
+1. Rewrite `FDKAudioSCE` for real: encoder from the fork (AAC, HE-AAC, HE-AAC v2, xHE-AAC), audio
+   source from ALSA/file/stdin, sized per frame from `bytes_per_frame` of the service component.
+2. Extend `sdixml` and `sdc` for xHE-AAC.
+3. Keep a no-hardware config for tests (audio from a file).
+4. End to end test: mdigen -> dream `--mdiin` -> I/Q -> Dream RX, for AAC, HE-AAC, xHE-AAC mono and
+   stereo, modes A to D, and at the lowest bit rates we support in Dream's own transmitter.
+
+## Order of work
+
+1. wscs: FDKAudioSCE with AAC first (smallest change), test with `mdigen` -> `dream --rsiin` (existing path).
+2. Dream: `CMDISource` + `--mdiin` + loopback test with that AAC stream.
+3. wscs: xHE-AAC / HE-AAC (sdixml, SDC type 9, encoder settings), repeat the tests.
+4. Slideshow/MOT and a second service in the multiplex, listen to it on the Dream RX.
+
+## Open questions
+
+- Does the Dream receiver already handle every tag we need from `mdigen` (ptyp, tlsi, sdci?), or does
+  mdigen send tags that Dream's decoder rejects? To be checked with the first test file.
+- TCP versus UDP versus file: UDP multicast first, file for tests.
+- Which of Dream's command-line modes should run without Qt: check `main` for the `-t` console path.
