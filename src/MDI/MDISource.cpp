@@ -11,6 +11,8 @@
 #include "PacketSourceFile.h"
 #include "PacketSocket.h"
 #include <iostream>
+#include <chrono>
+#include <thread>
 #include <cstdlib>
 #include <cstdio>
 
@@ -91,8 +93,19 @@ bool CMDISource::NextFrame()
         return false;
     for (;;) {
         vector<_BYTE> vecbydata;
-        source->poll();
-        queue.Get(vecbydata); /* waits up to a second */
+        /* Wait up to a second for a packet. The sockets are not blocking and, in a build without
+           Qt (the console program), CMDIInBuffer::Get() does not wait at all, so poll with a
+           short sleep ourselves. */
+        const auto tStart = std::chrono::steady_clock::now();
+        for (;;) {
+            source->poll();
+            queue.Get(vecbydata);
+            if (!vecbydata.empty())
+                break;
+            if (std::chrono::steady_clock::now() - tStart > std::chrono::seconds(1))
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
         if (vecbydata.empty()) {
             ulTimeouts++;
             return false;
