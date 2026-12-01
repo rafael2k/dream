@@ -85,8 +85,9 @@ clock). The two are not the same: a sound card crystal can be some 100 ppm off, 
 400 ms frame every 22 minutes. Without care the transmitter either runs out of frames (a hole in the
 signal: radiod then sends 0.5 s of silence while it primes its queue again, and the receivers lose
 sync for several seconds) or its queue grows without end. (On the bench on 2026-12-01 the sBitx
-WM8731 was within about 10 ppm of the NTP-disciplined PC clock; the +300 ppm seen earlier is its
-offset from the AirSpy's clock, which is what a receiver measures, not what this loop has to follow.)
+WM8731 at caldono ran about +300 ppm fast against the NTP-disciplined PC running the content
+server: the loop peaked at +338 ppm while it brought the latency back to target, then eased off. An earlier
+reading of about 0 ppm came from the first version's disturbed start and was wrong.)
 
 What the transmitter does (`CMDIFeeder`, `CTransmitData`):
 
@@ -116,15 +117,19 @@ What the transmitter does (`CMDIFeeder`, `CTransmitData`):
   (latency 11 ms), the first version took a target of 233 ms after a fixed 10 s, swung up to
   +1460 ppm to rebuild it and took most of a 30 minute over to settle (no frame was lost); and
   with the target taken where the latency really settled, the loop would have been blind.
+  With the input thrown away (1771 ms on the bench), the target was 1258 ms, taken 30 s after the
+  start; the rate rose smoothly to +338 ppm in 8 minutes and was coming back (+319 ppm at
+  12 minutes, latency 1245 ms), latency went no more than 30 ms below the target, and radiod sent
+  no silence after its 0.8 ms at the start.
 - Underrun (no frame for a second): a frame with an empty MSC and the last FAC, logged.
 - `dlfc` gaps larger than 1 are logged as lost frames.
 
 The console transmitter prints a status line every 10 s, for example:
 
-    MDI mode B, 10 kHz, service "Service 1": 1500 frames, 0 lost, 0 duplicate, 0 bad, 0 underruns,
-    0 packets waiting, 1 frames queued, latency 1262 ms (target 1258), rate +98.0 ppm
+    MDI mode B, 10 kHz, service "Service 1": 1550 frames, 0 lost, 0 duplicate, 0 bad, 0 underruns,
+    3 packets waiting, 0 frames queued, latency 1239 ms (target 1258), rate +338.2 ppm
 
-The rate is the correction applied: +98 ppm means the output sample clock is that much fast.
+The rate is the correction applied: +338 ppm means the output sample clock is that much fast.
 While the start settles the target is followed by ", settling" and the rate is 0.
 
 ## Interface
