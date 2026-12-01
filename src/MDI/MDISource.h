@@ -118,7 +118,7 @@ class CMDIFeeder
 {
 public:
     CMDIFeeder() : pSource(nullptr), queue(), iBase(0), iPosFAC(0), iPosMSC(0), iPosSDC(0),
-        bHaveFAC(false), iFramesSent(0), iUnderruns(0), iBufferFrames(2), bLatency(false),
+        bHaveFAC(false), iFramesSent(0), iUnderruns(0), iBufferFrames(3), bLatency(false),
         rLatency(0), rLatencyFilt(0), rIntegral(0), rRateOffset(0) {}
     void SetSource(CMDISource* p) { pSource = p; }
     CMDISource* Source() { return pSource; }
@@ -140,8 +140,10 @@ public:
     _REAL RateOffset() const { return rRateOffset; }
     /* the last measured latency and the filtered one, in seconds; false before the first frame */
     bool Latency(_REAL& rNow, _REAL& rFiltered) const { rNow = rLatency; rFiltered = rLatencyFilt; return bLatency; }
-    /* the latency the loop holds (taken 10 s after the start) */
+    /* the latency the loop holds, taken once the start has settled (20 to 60 s); until then
+       the latency measured so far, and LatencyLocked() is false */
     _REAL LatencyTarget() const { return rLatencyTarget; }
+    bool LatencyLocked() const { return bLatencyLocked; }
 
     void GetFAC(CVector<_BINARY>& vecbiOut);
     void GetSDC(CVector<_BINARY>& vecbiOut, int iNumBits);
@@ -180,8 +182,9 @@ private:
     int iBufferFrames;
     std::function<_REAL()> outputBacklog;
     bool bLatency;
+    bool bLatencyLocked = false;
     int iLatencyFrames = 0;
-    _REAL rLatencyTarget = 0;
+    _REAL rLatencyTarget = 0, rLatencyCheck = 0;
     _REAL rLatency, rLatencyFilt, rIntegral, rRateOffset;
 };
 

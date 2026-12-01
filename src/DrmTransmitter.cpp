@@ -312,7 +312,8 @@ std::string CDRMTransmitter::MDIStatus() {
   _REAL rNow, rFilt;
   if (MDISource.IsOpen() && MDIFeeder.Latency(rNow, rFilt))
     o << ", latency " << int(rFilt * 1000 + 0.5) << " ms (target "
-      << int(MDIFeeder.LatencyTarget() * 1000 + 0.5) << "), rate " << std::showpos << std::fixed
+      << int(MDIFeeder.LatencyTarget() * 1000 + 0.5)
+      << (MDIFeeder.LatencyLocked() ? "" : ", settling") << "), rate " << std::showpos << std::fixed
       << std::setprecision(1) << MDIFeeder.RateOffset() * 1e6 << std::noshowpos << " ppm";
   return o.str();
 }

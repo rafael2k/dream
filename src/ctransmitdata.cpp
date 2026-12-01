@@ -29,6 +29,7 @@
 #include "ctransmitdata.h"
 #include "Parameter.h"
 #include "IQInputFilter.h"
+#include "sound/soundstdio.h"
 
 using namespace std;
 
@@ -201,8 +202,23 @@ void CTransmitData::SendBlock(CVector<short>& vecsOut)
 
     /* as many samples in as out: the reader of our output runs on the clock which writes our
        input */
-    if (pPaceIn != nullptr && pParameters != nullptr)
+    if (pPaceIn != nullptr && pParameters != nullptr) {
+        /* radiod writes our input from the moment it starts us and keeps what we do not read
+           (a pipe, and a ring behind it): what came while we waited for the first frames of
+           the content server would let us run ahead by that much, into its output queue, out
+           of the jitter buffer. Then the frames are used the moment they arrive, the latency
+           is near zero, and the rate lock no longer sees the clocks drift. */
+        if (bPaceFlush) {
+            bPaceFlush = false;
+            CSoundInStdin* pStdin = dynamic_cast<CSoundInStdin*>(pPaceIn);
+            if (pStdin != nullptr) {
+                const double t = pStdin->Flush();
+                if (t > 0)
+                    cerr << "MDI output: dropped " << int(t * 1000 + 0.5) << " ms of input which waited on stdin" << endl;
+            }
+        }
         pPaceIn->Read(vecsPace, *pParameters);
+    }
 }
 
 void CTransmitData::InitInternal(CParameter& Parameters)
@@ -241,6 +257,7 @@ void CTransmitData::InitInternal(CParameter& Parameters)
         if(pSound!=nullptr) pSound->Init(iSampleRate, iBigBlockSize, true);
         if(pPaceIn!=nullptr) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
     }
+    bPaceFlush = pPaceIn != nullptr;
     vecsPace.Init(iBigBlockSize);
 
     /* MDI rate lock */

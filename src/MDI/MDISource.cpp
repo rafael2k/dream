@@ -15,6 +15,7 @@
 #include <thread>
 #include <cstdlib>
 #include <cstdio>
+#include <cmath>
 
 using namespace std;
 
@@ -394,11 +395,11 @@ void CMDIFeeder::GetMSC(CVector<_BINARY>& vecbiOut, CParameter& Parameters)
 
 /* The latency of a frame is the time from its arrival to its use by the MLC encoder. The
    transmitter uses one frame per 400 ms of its own sample clock and the content server sends
-   one per 400 ms of its clock: a difference of 300 ppm (a common sound card crystal) is a frame
-   every 22 minutes, so the latency would run away or down to nothing, and then late packets
-   leave holes in the signal. A slow PI loop moves the output sample rate a little (the
+   one per 400 ms of its clock: a difference of 300 ppm (a sound card crystal can be that far
+   off) is a frame every 22 minutes, so the latency would run away or down to nothing, and
+   then late packets leave holes in the signal. A slow PI loop moves the output sample rate a little (the
    transmitter resamples by 1 + rRateOffset) to keep the latency at the size of the jitter
-   buffer. Time constant about two minutes, the offset changes by at most 5 ppm per frame. */
+   buffer. Time constant about 4.4 minutes, the offset changes by at most 5 ppm per frame. */
 void CMDIFeeder::UpdateRate(const Frame& f)
 {
     if (!f.bArrived || !pSource->IsRealTime())
@@ -413,21 +414,41 @@ void CMDIFeeder::UpdateRate(const Frame& f)
     if (!bLatency) {
         rLatencyFilt = rLatency;
         bLatency = true;
+        bLatencyLocked = false;
         iLatencyFrames = 0;
+        rLatencyCheck = rLatency;
         return;
     }
     rLatencyFilt += _REAL(0.05) * (rLatency - rLatencyFilt);
-    /* The first 10 s only measure: the jitter buffer is partly used up at the start to fill
-       the buffers after the transmitter (the sound card, radiod), so keep the latency there is
-       then. Steering it back to the nominal size first wound the loop up and it swung through
-       its whole range for many minutes. */
-    if (++iLatencyFrames <= 25) {
-        rLatencyTarget = rLatencyFilt;
-        return;
+    /* At the start the loop only measures: the jitter buffer is partly used up to fill the
+       buffers after the transmitter (the sound card, or radiod's queue and the pipe to it), and
+       the latency left when they are full is the one to keep. That takes a while, and the
+       filtered latency lags behind, so wait until it has stopped moving: less than 4 ms in 10 s (a clock 400 ppm off still passes),
+       at least 20 s and at most 60 s. Taking it after a fixed 10 s gave a target of 233 ms
+       for a real 11 ms, and the loop then swung up to +1460 ppm and needed half an hour. */
+    const int iCheck = 25; /* 10 s */
+    if (!bLatencyLocked) {
+        ++iLatencyFrames;
+        if (iLatencyFrames % iCheck == 0) {
+            const _REAL rMoved = std::fabs(rLatencyFilt - rLatencyCheck);
+            if ((iLatencyFrames >= 2 * iCheck && rMoved < _REAL(0.004)) || iLatencyFrames >= 6 * iCheck) {
+                /* not less than half a frame: near zero the frames are used as they arrive,
+                   the transmitter waits for each, and a radio clock which is fast drains the
+                   queue after us without the latency showing it */
+                const _REAL rMinTarget = _REAL(0.2);
+                rLatencyTarget = rLatencyFilt > rMinTarget ? rLatencyFilt : rMinTarget;
+                bLatencyLocked = true;
+            }
+            rLatencyCheck = rLatencyFilt;
+        }
+        if (!bLatencyLocked) {
+            rLatencyTarget = rLatencyFilt;
+            return;
+        }
     }
     const _REAL e = (rLatencyFilt - rLatencyTarget) / rT; /* in frames */
-    /* critically damped (Kp = 2 sqrt(Ki)): time constant about 330 frames, a bit over two
-       minutes; a 300 ppm clock moves the latency by some 30 ms before it is caught */
+    /* critically damped (Kp = 2 sqrt(Ki)): time constant 1/sqrt(Ki) = 667 frames, about
+       4.4 minutes; a 300 ppm clock moves the latency by some 30 ms before it is caught */
     const _REAL rKp = _REAL(0.003), rKi = _REAL(2.25e-6), rMax = _REAL(0.002), rSlew = _REAL(5e-6);
     rIntegral += rKi * e;
     if (rIntegral > rMax) rIntegral = rMax;

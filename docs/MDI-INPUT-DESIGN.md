@@ -80,38 +80,52 @@ Local settings stay local: output device, sample rate, carrier offset, I/Q forma
 ## Timing
 
 The transmitter is clocked by its sample clock (the sound card, or the radio which reads its output),
-the content server by its own clock (`transmission_offset` in `services.xml`). The two are never the
-same: a sound card crystal is often 100 to 300 ppm off (the sBitx WM8731 is about +300 ppm), and
-300 ppm is one 400 ms frame every 22 minutes. Without care the transmitter either runs out of frames
-(a hole in the signal: radiod then sends 0.5 s of silence while it primes its queue again, and the
-receivers lose sync for several seconds) or its queue grows without end.
+the content server by its own clock (`transmission_offset` in `services.xml`, on the PC's system
+clock). The two are not the same: a sound card crystal can be some 100 ppm off, and 300 ppm is one
+400 ms frame every 22 minutes. Without care the transmitter either runs out of frames (a hole in the
+signal: radiod then sends 0.5 s of silence while it primes its queue again, and the receivers lose
+sync for several seconds) or its queue grows without end. (On the bench on 2026-12-01 the sBitx
+WM8731 was within about 10 ppm of the NTP-disciplined PC clock; the +300 ppm seen earlier is its
+offset from the AirSpy's clock, which is what a receiver measures, not what this loop has to follow.)
 
 What the transmitter does (`CMDIFeeder`, `CTransmitData`):
 
-- **Jitter buffer.** It starts only with two logical frames (800 ms) in hand, so a packet which comes
-  a little late does not leave a hole.
+- **Jitter buffer.** It starts only with three logical frames (1.2 s) in hand, so a packet which
+  comes a little late does not leave a hole.
 - **Rate lock.** A thread reads the socket every millisecond and timestamps each packet as it
   arrives; when the MLC encoder takes a frame, the time since its arrival (the latency, plus the
-  resampled output not sent yet) is measured. For the first 10 s that latency is only measured: part
-  of the jitter buffer goes into filling the buffers after the transmitter (sound card, radiod), and
-  the latency there is then is the one kept. From then on a slow PI loop (critically damped, time
-  constant a bit over two minutes) holds it by resampling the output by 1 + offset, the offset
-  limited to ±2000 ppm and moving at most 5 ppm per frame. The transmitter then follows the clock of
-  the content server; a receiver sees a constant, small sample rate offset. A file given to
-  `--mdiin` is not real time: no rate lock then.
+  resampled output not sent yet) is measured. At the start that latency is only measured, until the
+  buffers after the transmitter are full and it has stopped moving (less than 4 ms in 10 s, after
+  20 s at the earliest and 60 s at the latest); the value then is the target. From then on a slow
+  PI loop (critically damped, time constant about 4.4 minutes) holds it by resampling the output by
+  1 + offset, the offset limited to ±2000 ppm and moving at most 5 ppm per frame. The transmitter
+  then follows the clock of the content server; a receiver sees a constant, small sample rate
+  offset. A file given to `--mdiin` is not real time: no rate lock then.
+  The target is at least 200 ms: near zero the frames are used the moment they arrive, and a fast
+  radio clock would drain the queue after the transmitter without the latency showing it.
 - **Pacing on stdin.** A sound card paces the transmitter by itself (the write blocks). A program which
   reads the samples from stdout (radiod) writes its input on stdin at the rate of its own sample
   clock: with `-I -` the transmitter reads as many samples from stdin as it writes, which keeps it on
   that clock, as the audio input does in the normal mode.
+  radiod writes the input from the moment it starts Dream and keeps what is not read (the pipe and
+  an 8 s ring), and it reads Dream's output into a 4 s ring without pushing back. So what piled up
+  on stdin while the transmitter waited for the content server would let it run ahead by that
+  much, out of the jitter buffer into radiod's ring. That input is thrown away before the first
+  block (stderr: "MDI output: dropped N ms of input which waited on stdin"; not on Windows).
+  Without this, on the bench on 2026-12-01, the jitter buffer was gone in the first seconds
+  (latency 11 ms), the first version took a target of 233 ms after a fixed 10 s, swung up to
+  +1460 ppm to rebuild it and took most of a 30 minute over to settle (no frame was lost); and
+  with the target taken where the latency really settled, the loop would have been blind.
 - Underrun (no frame for a second): a frame with an empty MSC and the last FAC, logged.
 - `dlfc` gaps larger than 1 are logged as lost frames.
 
 The console transmitter prints a status line every 10 s, for example:
 
     MDI mode B, 10 kHz, service "Service 1": 1500 frames, 0 lost, 0 duplicate, 0 bad, 0 underruns,
-    0 packets waiting, 2 frames queued, latency 801 ms (target 800), rate +298.0 ppm
+    0 packets waiting, 1 frames queued, latency 1262 ms (target 1258), rate +98.0 ppm
 
-The rate is the correction applied: +298 ppm means the output sample clock is that much fast.
+The rate is the correction applied: +98 ppm means the output sample clock is that much fast.
+While the start settles the target is followed by ", settling" and the rate is 0.
 
 ## Interface
 

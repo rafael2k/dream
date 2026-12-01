@@ -133,6 +133,7 @@ protected:
 
     std::function<_REAL()> rateSource;
     CSoundInInterface* pPaceIn = nullptr;
+    bool bPaceFlush = false; /* the input which waited before the first block is thrown away */
     CParameter* pParameters = nullptr;
     CResample ResampleI, ResampleQ;
     CVector<_REAL> vecrResInI, vecrResInQ, vecrResOutI, vecrResOutQ;

@@ -10,6 +10,11 @@
 #include "soundstdio.h"
 #include <cstdio>
 #include <vector>
+#include <chrono>
+#include <thread>
+#ifndef _WIN32
+# include <sys/ioctl.h>
+#endif
 
 using namespace std;
 
@@ -38,10 +43,46 @@ void CSoundInStdin::SetItem(string sNewDev)
     bEof = false;
 }
 
-bool CSoundInStdin::Init(int, int iNewBufferSize, bool)
+bool CSoundInStdin::Init(int iNewSampleRate, int iNewBufferSize, bool)
 {
     iBufferSize = iNewBufferSize;
+    if (iNewSampleRate > 0)
+        iSampleRate = iNewSampleRate;
     return true;
+}
+
+double CSoundInStdin::Flush()
+{
+#ifdef _WIN32
+    return 0;
+#else
+    const int iFrame = bMono ? 2 : 4; /* bytes per sample frame */
+    const long lBytesPerSec = long(iSampleRate) * iFrame;
+    const long lLeave = lBytesPerSec / 20; /* 50 ms */
+    long lThrown = 0;
+    vector<char> buf(65536);
+    /* the writer may hold more behind the pipe and refill it as we read: go on until it
+       stays short (at most 10 s of it) */
+    for (int iRound = 0; iRound < 100 && !bEof; iRound++) {
+        int iAvail = 0;
+        if (ioctl(fileno(stdin), FIONREAD, &iAvail) != 0)
+            break;
+        if (iAvail <= lLeave && iRound > 0)
+            break;
+        long lTake = (iAvail / iFrame) * iFrame; /* keep the samples aligned */
+        while (lTake > 0) {
+            const size_t n = size_t(lTake < long(buf.size()) ? lTake : long(buf.size()));
+            const size_t got = fread(buf.data(), 1, n, stdin);
+            lThrown += long(got);
+            lTake -= long(got);
+            if (got != n) { bEof = true; break; }
+        }
+        if (lThrown >= 10 * lBytesPerSec)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return double(lThrown) / double(lBytesPerSec);
+#endif
 }
 
 bool CSoundInStdin::Read(CVector<short>& psData, CParameter&)
