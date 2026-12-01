@@ -79,13 +79,39 @@ Local settings stay local: output device, sample rate, carrier offset, I/Q forma
 
 ## Timing
 
-The transmitter is clocked by the sound output (blocking write), the content server by its own clock
-(`transmission_offset` in `services.xml`). Handled with a small queue of AF frames (3 to 4 frames):
+The transmitter is clocked by its sample clock (the sound card, or the radio which reads its output),
+the content server by its own clock (`transmission_offset` in `services.xml`). The two are never the
+same: a sound card crystal is often 100 to 300 ppm off (the sBitx WM8731 is about +300 ppm), and
+300 ppm is one 400 ms frame every 22 minutes. Without care the transmitter either runs out of frames
+(a hole in the signal: radiod then sends 0.5 s of silence while it primes its queue again, and the
+receivers lose sync for several seconds) or its queue grows without end.
 
-- Underrun: send a frame of zeros (all-zero MSC, last FAC/SDC repeated) and log it, never stall the
-  output, so the transmitter keeps sync.
-- Overrun: drop the oldest frame.
+What the transmitter does (`CMDIFeeder`, `CTransmitData`):
+
+- **Jitter buffer.** It starts only with two logical frames (800 ms) in hand, so a packet which comes
+  a little late does not leave a hole.
+- **Rate lock.** A thread reads the socket every millisecond and timestamps each packet as it
+  arrives; when the MLC encoder takes a frame, the time since its arrival (the latency, plus the
+  resampled output not sent yet) is measured. For the first 10 s that latency is only measured: part
+  of the jitter buffer goes into filling the buffers after the transmitter (sound card, radiod), and
+  the latency there is then is the one kept. From then on a slow PI loop (critically damped, time
+  constant a bit over two minutes) holds it by resampling the output by 1 + offset, the offset
+  limited to ±2000 ppm and moving at most 5 ppm per frame. The transmitter then follows the clock of
+  the content server; a receiver sees a constant, small sample rate offset. A file given to
+  `--mdiin` is not real time: no rate lock then.
+- **Pacing on stdin.** A sound card paces the transmitter by itself (the write blocks). A program which
+  reads the samples from stdout (radiod) writes its input on stdin at the rate of its own sample
+  clock: with `-I -` the transmitter reads as many samples from stdin as it writes, which keeps it on
+  that clock, as the audio input does in the normal mode.
+- Underrun (no frame for a second): a frame with an empty MSC and the last FAC, logged.
 - `dlfc` gaps larger than 1 are logged as lost frames.
+
+The console transmitter prints a status line every 10 s, for example:
+
+    MDI mode B, 10 kHz, service "Service 1": 1500 frames, 0 lost, 0 duplicate, 0 bad, 0 underruns,
+    0 packets waiting, 2 frames queued, latency 801 ms (target 800), rate +298.0 ppm
+
+The rate is the correction applied: +298 ppm means the output sample clock is that much fast.
 
 ## Interface
 

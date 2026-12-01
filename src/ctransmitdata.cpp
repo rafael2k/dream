@@ -41,9 +41,10 @@ CTransmitData::CTransmitData() : pFileTransmitter(nullptr),
     
 }
 
-void CTransmitData::ProcessDataInternal(CParameter&)
+void CTransmitData::ProcessDataInternal(CParameter& Parameters)
 {
     int i;
+    pParameters = &Parameters;
 
     /* Apply bandpass filter */
     BPFilter.Process(*pvecInputData);
@@ -123,23 +124,7 @@ void CTransmitData::FlushData()
 
     if (bUseSoundcard)
     {
-        /* Write data to sound card. Must be a blocking function */
-
-#ifdef QT_MULTIMEDIA_LIB
-        bool bBad = true;
-        if(pIODevice)
-        {
-            qint64 n = 2*vecsDataOut.Size();
-            qint64 m = pIODevice->write(reinterpret_cast<char*>(&vecsDataOut[0]), n);
-            if(m==n)
-                bBad = false;
-        }
-	if(bBad) {
-		cerr << "problem writing to sound card" << endl;
-	}
-#else
-        pSound->Write(vecsDataOut);
-#endif
+        WriteOut();
     }
     else
     {
@@ -161,6 +146,63 @@ void CTransmitData::FlushData()
         /* Flush the file buffer */
         fflush(pFileTransmitter);
     }
+}
+
+void CTransmitData::WriteOut()
+{
+    if (!rateSource)
+    {
+        SendBlock(vecsDataOut);
+        return;
+    }
+    /* resample the frame (I and Q, or the two copies of the real signal) by 1 + offset, then
+       send fixed size blocks from a FIFO */
+    const _REAL rRatio = _REAL(1.0) + rateSource();
+    const int iHalf = iBigBlockSize / 2;
+    for (int i = 0; i < iHalf; i++)
+    {
+        vecrResInI[i] = vecsDataOut[2 * i];
+        vecrResInQ[i] = vecsDataOut[2 * i + 1];
+    }
+    const int n = ResampleI.Resample(&vecrResInI, &vecrResOutI, rRatio);
+    ResampleQ.Resample(&vecrResInQ, &vecrResOutQ, rRatio);
+    for (int i = 0; i < n; i++)
+    {
+        vecsResFifo.push_back(Real2Sample(vecrResOutI[i]));
+        vecsResFifo.push_back(Real2Sample(vecrResOutQ[i]));
+    }
+    while (int(vecsResFifo.size()) >= iBigBlockSize)
+    {
+        for (int i = 0; i < iBigBlockSize; i++)
+            vecsChunk[i] = vecsResFifo[size_t(i)];
+        vecsResFifo.erase(vecsResFifo.begin(), vecsResFifo.begin() + iBigBlockSize);
+        SendBlock(vecsChunk);
+    }
+}
+
+void CTransmitData::SendBlock(CVector<short>& vecsOut)
+{
+    /* Write data to sound card. Must be a blocking function */
+#ifdef QT_MULTIMEDIA_LIB
+    bool bBad = true;
+    if(pIODevice)
+    {
+        qint64 n = 2*vecsOut.Size();
+        qint64 m = pIODevice->write(reinterpret_cast<char*>(&vecsOut[0]), n);
+        if(m==n)
+            bBad = false;
+    }
+    if(bBad) {
+        cerr << "problem writing to sound card" << endl;
+    }
+#else
+    pSound->Write(vecsOut);
+#endif
+
+    /* as many samples in as out: the reader of our output runs on the clock which writes our
+       input */
+    if (pPaceIn != nullptr && pParameters != nullptr)
+        pPaceIn->Read(vecsPace, *pParameters);
 }
 
 void CTransmitData::InitInternal(CParameter& Parameters)
@@ -197,6 +239,23 @@ void CTransmitData::InitInternal(CParameter& Parameters)
     {
         /* Init sound interface */
         if(pSound!=nullptr) pSound->Init(iSampleRate, iBigBlockSize, true);
+        if(pPaceIn!=nullptr) pPaceIn->Init(iSampleRate, iBigBlockSize, true);
+    }
+    vecsPace.Init(iBigBlockSize);
+
+    /* MDI rate lock */
+    vecsResFifo.clear();
+    vecsChunk.Init(iBigBlockSize);
+    if (rateSource)
+    {
+        const int iHalf = iBigBlockSize / 2;
+        ResampleI.Init(iHalf);
+        ResampleQ.Init(iHalf);
+        vecrResInI.Init(iHalf, 0.0);
+        vecrResInQ.Init(iHalf, 0.0);
+        /* at most 0.2 % more samples out than in, plus the rounding */
+        vecrResOutI.Init(iHalf + iHalf / 100 + 16, 0.0);
+        vecrResOutQ.Init(iHalf + iHalf / 100 + 16, 0.0);
     }
     else
     {

@@ -28,6 +28,7 @@
 
 #include "DrmTransmitter.h"
 #include <sstream>
+#include <iomanip>
 #include <cstdlib>
 
 CDRMTransmitter::CDRMTransmitter(CSettings *nPsettings)
@@ -306,7 +307,13 @@ std::string CDRMTransmitter::MDIStatus() {
   else
     o << MDISource.Frames() << " frames, " << MDISource.Lost() << " lost, "
       << MDISource.Duplicates() << " duplicate, " << MDISource.Errors() << " bad, "
-      << MDIFeeder.Underruns() << " underruns";
+      << MDIFeeder.Underruns() << " underruns, " << MDISource.Backlog() << " packets waiting, "
+      << MDIFeeder.Queued() << " frames queued";
+  _REAL rNow, rFilt;
+  if (MDISource.IsOpen() && MDIFeeder.Latency(rNow, rFilt))
+    o << ", latency " << int(rFilt * 1000 + 0.5) << " ms (target "
+      << int(MDIFeeder.LatencyTarget() * 1000 + 0.5) << "), rate " << std::showpos << std::fixed
+      << std::setprecision(1) << MDIFeeder.RateOffset() * 1e6 << std::noshowpos << " ppm";
   return o.str();
 }
 
@@ -367,6 +374,18 @@ void CDRMTransmitter::Init() {
     GenerateSDCData.Init(Parameters, GenSDCDataBuf);
     AudioSourceEncoder.Init(Parameters, AudSrcBuf);
     ReadData.Init(Parameters, DataBuf);
+  }
+  if (IsMDIInput()) {
+    /* follow the clock of the content server (jitter buffer and rate lock, see CMDIFeeder) */
+    TransmitData.SetRateSource([this]() { return MDIFeeder.RateOffset(); });
+    MDIFeeder.SetOutputBacklog([this]() { return TransmitData.ResampledBacklog(); });
+    /* writing to a program which writes our input at its own sample rate (radiod): read as
+       much as we write, so the transmitter runs on that clock */
+    const string in = GetInputDevice();
+    TransmitData.SetPaceInput(in == "-" || in == "-mono" ? soundinfactory.GetItem() : nullptr);
+  } else {
+    TransmitData.SetRateSource(nullptr);
+    TransmitData.SetPaceInput(nullptr);
   }
   TransmitData.Init(Parameters);
 

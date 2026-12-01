@@ -28,7 +28,8 @@ static void CopyBits(CVector<_BINARY>& dst, CVector<_BINARY>& src)
 }
 
 CMDISource::CMDISource()
-    : strOrigin(), source(nullptr), Pft(), queue(), TagPacketDecoder(), DummyParam(),
+    : strOrigin(), source(nullptr), Pft(), mtxPackets(), packets(), rxThread(), bStopRx(false),
+      bSocket(false), TagPacketDecoder(), DummyParam(),
       bHasFAC(false), bHasSDC(false), bHasRobMode(false), eRobMode(RM_ROBUSTNESS_MODE_B),
       iDlfc(0), bHaveLast(false), iLastDlfc(0), vecbiFAC(), vecbiSDC(),
       ulFrames(0), ulLost(0), ulDuplicates(0), ulErrors(0), ulTimeouts(0)
@@ -63,11 +64,36 @@ bool CMDISource::Open(const string& str)
     source->SetPacketSink(this);
     bHaveLast = false;
     ulFrames = ulLost = ulDuplicates = ulErrors = ulTimeouts = 0;
+    {
+        std::lock_guard<std::mutex> lock(mtxPackets);
+        packets.clear();
+    }
+    bSocket = dynamic_cast<CPacketSocketNative*>(source) != nullptr;
+    if (bSocket) {
+        bStopRx = false;
+        rxThread = std::thread([this]() {
+            while (!bStopRx) {
+                source->poll();
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+    }
     return true;
+}
+
+size_t CMDISource::Backlog()
+{
+    std::lock_guard<std::mutex> lock(mtxPackets);
+    return packets.size();
 }
 
 void CMDISource::Close()
 {
+    if (rxThread.joinable()) {
+        bStopRx = true;
+        rxThread.join();
+    }
+    bSocket = false;
     if (source != nullptr) {
         source->ResetPacketSink();
         delete source;
@@ -79,12 +105,17 @@ void CMDISource::SendPacket(const vector<_BYTE>& vecbydata, uint32_t, uint16_t)
 {
     if (vecbydata.empty())
         return;
+    const auto tNow = std::chrono::steady_clock::now();
     if (vecbydata[0] == 'P') { /* PFT fragment */
         vector<_BYTE> vecOut;
-        if (Pft.DecodePFTPacket(vecbydata, vecOut))
-            queue.Put(vecOut);
-    } else
-        queue.Put(vecbydata);
+        if (Pft.DecodePFTPacket(vecbydata, vecOut)) {
+            std::lock_guard<std::mutex> lock(mtxPackets);
+            packets.emplace_back(vecOut, tNow);
+        }
+    } else {
+        std::lock_guard<std::mutex> lock(mtxPackets);
+        packets.emplace_back(vecbydata, tNow);
+    }
 }
 
 bool CMDISource::NextFrame()
@@ -93,13 +124,22 @@ bool CMDISource::NextFrame()
         return false;
     for (;;) {
         vector<_BYTE> vecbydata;
-        /* Wait up to a second for a packet. The sockets are not blocking and, in a build without
-           Qt (the console program), CMDIInBuffer::Get() does not wait at all, so poll with a
-           short sleep ourselves. */
+        /* Wait up to a second for a packet (a socket is read by the receive thread, a file
+           here). Never block in a wait condition: in a Qt build CMDIInBuffer's wait blocked for
+           the whole second, as nobody else could put a packet. */
         const auto tStart = std::chrono::steady_clock::now();
+        std::chrono::steady_clock::time_point tPacket = tStart;
         for (;;) {
-            source->poll();
-            queue.Get(vecbydata);
+            if (!bSocket)
+                source->poll(); /* a file: read when wanted */
+            {
+                std::lock_guard<std::mutex> lock(mtxPackets);
+                if (!packets.empty()) {
+                    vecbydata.swap(packets.front().first);
+                    tPacket = packets.front().second;
+                    packets.pop_front();
+                }
+            }
             if (!vecbydata.empty())
                 break;
             if (std::chrono::steady_clock::now() - tStart > std::chrono::seconds(1))
@@ -140,6 +180,7 @@ bool CMDISource::NextFrame()
             iLastDlfc = dlfc;
             bHaveLast = true;
         }
+        tArrived = tPacket;
         break;
     }
 
@@ -192,7 +233,10 @@ bool CMDIFeeder::Fetch()
     f.bHasFAC = f.bHasSDC = false;
     for (int i = 0; i < MAX_NUM_STREAMS; i++)
         f.iStreamBits[i] = 0;
+    f.bArrived = false;
     if (pSource->NextFrame()) {
+        f.bArrived = true;
+        f.tArrived = pSource->Arrived();
         f.bHasFAC = pSource->HasFAC();
         if (f.bHasFAC)
             CopyBits(f.vecbiFAC, pSource->FAC());
@@ -254,9 +298,15 @@ bool CMDIFeeder::Prepare()
                 if (f.iStreamBits[s] > 0)
                     CopyBits(f.vecbiStream[s], pSource->Stream(s));
             }
+            f.bArrived = true;
+            f.tArrived = pSource->Arrived();
             queue.push_back(f);
             CopyBits(vecbiLastFAC, f.vecbiFAC);
             bHaveFAC = true;
+            /* the jitter buffer: start with iBufferFrames frames in hand, so a packet which
+               comes a little late does not leave a hole in the signal */
+            while (int(queue.size()) <= iBufferFrames)
+                Fetch();
             return true;
         }
     }
@@ -307,6 +357,7 @@ void CMDIFeeder::GetSDC(CVector<_BINARY>& vecbiOut, int iNumBits)
 void CMDIFeeder::GetMSC(CVector<_BINARY>& vecbiOut, CParameter& Parameters)
 {
     Frame& f = Get(iPosMSC);
+    UpdateRate(f);
     const int iTotal = vecbiOut.Size();
     for (int i = 0; i < iTotal; i++)
         vecbiOut[i] = 0;
@@ -339,6 +390,56 @@ void CMDIFeeder::GetMSC(CVector<_BINARY>& vecbiOut, CParameter& Parameters)
     }
     iPosMSC++;
     Trim();
+}
+
+/* The latency of a frame is the time from its arrival to its use by the MLC encoder. The
+   transmitter uses one frame per 400 ms of its own sample clock and the content server sends
+   one per 400 ms of its clock: a difference of 300 ppm (a common sound card crystal) is a frame
+   every 22 minutes, so the latency would run away or down to nothing, and then late packets
+   leave holes in the signal. A slow PI loop moves the output sample rate a little (the
+   transmitter resamples by 1 + rRateOffset) to keep the latency at the size of the jitter
+   buffer. Time constant about two minutes, the offset changes by at most 5 ppm per frame. */
+void CMDIFeeder::UpdateRate(const Frame& f)
+{
+    if (!f.bArrived || !pSource->IsRealTime())
+        return;
+    const _REAL rT = 0.4; /* a logical frame */
+    rLatency = std::chrono::duration<_REAL>(std::chrono::steady_clock::now() - f.tArrived).count();
+    /* the output is sent in whole frames: the extra samples made by the resampler wait until
+       they fill one, and only then slow the transmitter down by a frame. Count them now, or
+       the loop sees the correction only every few minutes and overshoots. */
+    if (outputBacklog)
+        rLatency += outputBacklog();
+    if (!bLatency) {
+        rLatencyFilt = rLatency;
+        bLatency = true;
+        iLatencyFrames = 0;
+        return;
+    }
+    rLatencyFilt += _REAL(0.05) * (rLatency - rLatencyFilt);
+    /* The first 10 s only measure: the jitter buffer is partly used up at the start to fill
+       the buffers after the transmitter (the sound card, radiod), so keep the latency there is
+       then. Steering it back to the nominal size first wound the loop up and it swung through
+       its whole range for many minutes. */
+    if (++iLatencyFrames <= 25) {
+        rLatencyTarget = rLatencyFilt;
+        return;
+    }
+    const _REAL e = (rLatencyFilt - rLatencyTarget) / rT; /* in frames */
+    /* critically damped (Kp = 2 sqrt(Ki)): time constant about 330 frames, a bit over two
+       minutes; a 300 ppm clock moves the latency by some 30 ms before it is caught */
+    const _REAL rKp = _REAL(0.003), rKi = _REAL(2.25e-6), rMax = _REAL(0.002), rSlew = _REAL(5e-6);
+    rIntegral += rKi * e;
+    if (rIntegral > rMax) rIntegral = rMax;
+    if (rIntegral < -rMax) rIntegral = -rMax;
+    /* a latency above the target means the frames are used too slowly: fewer output samples
+       per frame, so a negative offset */
+    _REAL rNew = -(rKp * e + rIntegral);
+    if (rNew > rMax) rNew = rMax;
+    if (rNew < -rMax) rNew = -rMax;
+    if (rNew > rRateOffset + rSlew) rNew = rRateOffset + rSlew;
+    if (rNew < rRateOffset - rSlew) rNew = rRateOffset - rSlew;
+    rRateOffset = rNew;
 }
 
 void CMDIMSCSource::InitInternal(CParameter& Parameters)

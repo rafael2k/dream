@@ -32,6 +32,9 @@
 #include "util/Modul.h"
 #include "sound/soundinterface.h"
 #include "util/Utilities.h"
+#include "resample/Resample.h"
+#include <functional>
+#include <vector>
 #ifdef QT_MULTIMEDIA_LIB
 # include <QIODevice>
 #endif
@@ -84,6 +87,18 @@ public:
     }
 
     void FlushData();
+
+    /* MDI input: the output is resampled by 1 + rate() (a few hundred ppm at most) so the
+       transmitter follows the clock of the content server, see CMDIFeeder::UpdateRate */
+    void SetRateSource(std::function<_REAL()> rate) { rateSource = rate; }
+    /* MDI input to a program which reads the samples (radiod): it writes its input at the
+       rate of its own sample clock, so read as many samples as are written, which paces the
+       transmitter like the audio input does in the normal mode. nullptr: no pacing (a sound
+       card output paces by itself, the write blocks). */
+    void SetPaceInput(CSoundInInterface* p) { pPaceIn = p; }
+    /* the resampled samples which wait for a whole block to be sent, in seconds: output time
+       already made, which the rate lock adds to the latency it measures */
+    _REAL ResampledBacklog() const { return iSampleRate > 0 ? _REAL(vecsResFifo.size() / 2) / _REAL(iSampleRate) : 0; }
     /* number of complete DRM frames written so far */
     int GetFramesWritten() const { return iFramesWritten; }
 
@@ -113,6 +128,17 @@ protected:
     CVector<_REAL>	vecrReHist;
 
     void HilbertFilt(_COMPLEX& vecData);
+    void WriteOut();
+    void SendBlock(CVector<short>& vecsOut);
+
+    std::function<_REAL()> rateSource;
+    CSoundInInterface* pPaceIn = nullptr;
+    CParameter* pParameters = nullptr;
+    CResample ResampleI, ResampleQ;
+    CVector<_REAL> vecrResInI, vecrResInQ, vecrResOutI, vecrResOutQ;
+    std::vector<short> vecsResFifo;
+    CVector<short> vecsChunk;
+    CVector<short> vecsPace;
 
     virtual void InitInternal(CParameter& TransmParam);
     virtual void ProcessDataInternal(CParameter& Parameter);

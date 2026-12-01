@@ -42,6 +42,7 @@
 #include "DrmSimulation.h"
 #include "util/Settings.h"
 #include <iostream>
+#include <ctime>
 
 int main(int argc, char **argv) {
   try {
@@ -111,8 +112,14 @@ int main(int argc, char **argv) {
           /* A finite input (stdin) ends the transmission: keep going until the
              audio still held in the interleaver has been sent as well */
           int iStopAfterFrame = -1;
+          time_t tLastStatus = time(nullptr);
           do {
             DRMTransmitter.process();
+            if (DRMTransmitter.IsMDIInput() && time(nullptr) - tLastStatus >= 10) {
+              /* no window: say what is going on now and then */
+              tLastStatus = time(nullptr);
+              cerr << "MDI " << DRMTransmitter.MDIChannel() << ": " << DRMTransmitter.MDIStatus() << endl;
+            }
             if (iStopAfterFrame < 0 && DRMTransmitter.GetReadData()->InputEnded())
               iStopAfterFrame = DRMTransmitter.GetTransData()->GetFramesWritten() + 7;
           } while (eRunState == RUNNING && !DRMTransmitter.CanSoftStopExit() &&
