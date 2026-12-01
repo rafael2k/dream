@@ -86,8 +86,9 @@ clock). The two are not the same: a sound card crystal can be some 100 ppm off, 
 signal: radiod then sends 0.5 s of silence while it primes its queue again, and the receivers lose
 sync for several seconds) or its queue grows without end. (On the bench on 2026-12-01 the sBitx
 WM8731 at caldono ran about +300 ppm fast against the NTP-disciplined PC running the content
-server: the loop peaked at +338 ppm while it brought the latency back to target, then eased off. An earlier
-reading of about 0 ppm came from the first version's disturbed start and was wrong.)
+server: the loop peaked at +346 ppm while it brought the latency back to target, and ended a
+15 minute over at +325 ppm. An earlier reading of about 0 ppm came from the first version's
+disturbed start and was wrong.)
 
 What the transmitter does (`CMDIFeeder`, `CTransmitData`):
 
@@ -118,9 +119,9 @@ What the transmitter does (`CMDIFeeder`, `CTransmitData`):
   +1460 ppm to rebuild it and took most of a 30 minute over to settle (no frame was lost); and
   with the target taken where the latency really settled, the loop would have been blind.
   With the input thrown away (1771 ms on the bench), the target was 1258 ms, taken 30 s after the
-  start; the rate rose smoothly to +338 ppm in 8 minutes and was coming back (+319 ppm at
-  12 minutes, latency 1245 ms), latency went no more than 30 ms below the target, and radiod sent
-  no silence after its 0.8 ms at the start.
+  start; the rate rose smoothly to a peak of +346 ppm at about 10 minutes and ended at +325 ppm,
+  the latency stayed between 1228 and 1248 ms, and in the 15 minutes no frame was lost, there was
+  no underrun, and radiod sent no silence after its 0.8 ms at the start.
 - Underrun (no frame for a second): a frame with an empty MSC and the last FAC, logged.
 - `dlfc` gaps larger than 1 are logged as lost frames.
 
