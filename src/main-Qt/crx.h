@@ -105,6 +105,7 @@ public slots:
     virtual void SetAMNoiseReductionType(ENoiRedType);
     virtual void SetAMNoiseReductionLevel(int);
     virtual void SetFrequency(int) override;
+    virtual void GetTunedFrequency(int& freq);
     virtual void SetAMDemodAcq(_REAL);
     virtual void EnableAMPLL(bool);
     virtual void EnableAutoFrequenctAcquisition(bool);

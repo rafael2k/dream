@@ -494,9 +494,14 @@ void CRx::SetAMNoiseReductionLevel(int n)
     rx.GetAMDemod()->SetNoiRedLevel(n);
 }
 
+void CRx::GetTunedFrequency(int& freq)
+{
+    rx.GetTunedFrequency(freq, rx.GetReceiverMode() == RM_DRM);
+}
+
 void CRx::SetFrequency(int n)
 {
-    rx.SetFrequency(n);
+    rx.SetFrequency(n, rx.GetReceiverMode() == RM_DRM);
 }
 
 void CRx::SetAMDemodAcq(_REAL r)

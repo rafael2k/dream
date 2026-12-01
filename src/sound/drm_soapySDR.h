@@ -26,7 +26,8 @@ public:
     virtual void		SetItem(std::string sNewDev);
     virtual CSoundInInterface* GetItem() { return this; }
     // CTuner methods
-    virtual void SetFrequency(int);
+    virtual void SetFrequency(int, bool useOffset);
+    virtual void GetTunedFrequency(int &freq, bool useOffset);
     virtual void LoadSettings(CSettings&);
     virtual void SaveSettings(CSettings&);
 

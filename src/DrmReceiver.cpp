@@ -1304,7 +1304,13 @@ CDRMReceiver::InitsForDataParam()
     DataDecoder.SetInitFlag();
 }
 
-void CDRMReceiver::SetFrequency(int iNewFreqkHz)
+void CDRMReceiver::GetTunedFrequency(int& freq, bool useOffset)
+{
+    if (pTuner != nullptr)
+        pTuner->GetTunedFrequency(freq, useOffset);
+}
+
+void CDRMReceiver::SetFrequency(int iNewFreqkHz, bool useOffset)
 {
     Parameters.Lock();
     Parameters.SetFrequency(iNewFreqkHz);
@@ -1315,11 +1321,11 @@ void CDRMReceiver::SetFrequency(int iNewFreqkHz)
 
     if (pUpstreamRSCI->GetOutEnabled())
     {
-        pUpstreamRSCI->SetFrequency(iNewFreqkHz);
+        pUpstreamRSCI->SetFrequency(iNewFreqkHz, useOffset);
     }
 
     if(pTuner)
-        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset));
+        pTuner->SetFrequency(iNewFreqkHz + int(Parameters.FrontEndParameters.rTunerFrequencyOffset), useOffset);
 #if 0
     {
         FCD_MODE_ENUM fme;

@@ -213,7 +213,15 @@ void CSoapySDRIn::SetItem(std::string sNewDev)
     currentDev = sNewDev;
 }
 
-void CSoapySDRIn::SetFrequency(int freq)
+void CSoapySDRIn::GetTunedFrequency(int &freq, bool)
+{
+    if (pDevice)
+        freq = int(pDevice->getFrequency(SOAPY_SDR_RX, 0) / 1000.0);
+    else
+        freq = iFrequency / 1000;
+}
+
+void CSoapySDRIn::SetFrequency(int freq, bool)
 {
     iFrequency = freq * 1000;
     fprintf(stderr, "CSoapySDRIn::SetFrequency(%d)\n", iFrequency);

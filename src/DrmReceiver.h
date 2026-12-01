@@ -181,7 +181,8 @@ public:
     {
         pTuner = t;
     }
-    void SetFrequency(int);
+    void SetFrequency(int, bool useOffset = false);
+    void GetTunedFrequency(int& freq, bool useOffset = false);
     int GetFrequency()
     {
         return Parameters.GetFrequency();
