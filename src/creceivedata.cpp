@@ -388,6 +388,10 @@ void CReceiveData::InitInternal(CParameter& Parameters)
     iDownscaleRatio = Parameters.GetSigDownscaleRatio();
     Parameters.Unlock();
 
+    /* the spectrum and PSD plots need the real signal rate (96 kHz with a 192 kHz sound card or
+       SDR, not the 48 kHz default), otherwise their frequency scale is wrong */
+    spectrumAnalyser.SetSampleRate(iSampleRate);
+
     const int iOutputBlockAlignment = iOutputBlockSize & 3;
     if (iOutputBlockAlignment) {
         fprintf(stderr, "CReceiveData::InitInternal(): iOutputBlockAlignment = %i\n", iOutputBlockAlignment);
