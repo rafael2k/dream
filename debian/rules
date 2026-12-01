@@ -15,6 +15,10 @@
 
 export QT_SELECT := qt5
 # Use 'export QT_SELECT := qt6' for Qt6
+# QT_SELECT only works through qtchooser. On releases where /usr/bin/qmake is the Qt 6 one
+# (Debian trixie and later with qmake6 installed) the build would use Qt 6, which this program
+# does not support yet: put the Qt 5 tools first in the path.
+export PATH := /usr/lib/qt5/bin:$(PATH)
 %:
 	dh $@
 
