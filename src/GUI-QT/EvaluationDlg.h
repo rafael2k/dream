@@ -91,7 +91,6 @@ public slots:
 	void OnSliderIterChange(int value);
 	void OnCheckFlipSpectrum();
 	void OnCheckBoxMuteAudio();
-	void OnSliderAudioGain(int);
 	void OnCheckBoxReverb();
 	void OnCheckWriteLog(int);
 	void OnCheckSaveAudioWAV();

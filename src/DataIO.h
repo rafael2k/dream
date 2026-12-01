@@ -108,16 +108,6 @@ public:
     void MuteAudio(bool bNewMA) {
         bMuteAudio = bNewMA;
     }
-    /* output volume: 0 dB (unchanged) up to +24 dB, the samples are clipped */
-    void SetAudioGainDb(int iDb) {
-        if (iDb < 0) iDb = 0;
-        if (iDb > 24) iDb = 24;
-        rAudioGain = _REAL(pow(10.0, iDb / 20.0));
-        iAudioGainDb = iDb;
-    }
-    int GetAudioGainDb() {
-        return iAudioGainDb;
-    }
     bool GetMuteAudio() {
         return bMuteAudio;
     }
@@ -145,8 +135,6 @@ public:
 protected:
     CSoundOutInterface* pSound;
     bool bMuteAudio;
-    _REAL rAudioGain;
-    int iAudioGainDb;
     CWaveFile WaveFileAudio;
     bool bDoWriteWaveFile;
     bool bSoundBlocking;

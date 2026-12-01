@@ -173,8 +173,6 @@ systemevalDlg::systemevalDlg(CRx& nrx, CSettings& Settings,
             this, SLOT(OnCheckFlipSpectrum()));
     connect(CheckBoxMuteAudio, SIGNAL(clicked()),
             this, SLOT(OnCheckBoxMuteAudio()));
-    connect(SliderAudioGain, SIGNAL(valueChanged(int)),
-            this, SLOT(OnSliderAudioGain(int)));
     connect(CheckBoxWriteLog, SIGNAL(stateChanged(int)),
             this, SLOT(OnCheckWriteLog(int)));
     connect(CheckBoxSaveAudioWave, SIGNAL(clicked()),
@@ -266,8 +264,6 @@ void systemevalDlg::UpdateControls()
     CheckBoxRecFilter->setChecked(rx.isFrequencySyncAcquisitionFilterEnabled());
     CheckBoxModiMetric->setChecked(rx.isIntefererConsiderationEnabled());
     CheckBoxMuteAudio->setChecked(rx.isAudioMuted());
-    SliderAudioGain->setValue(rx.GetAudioGain());
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(rx.GetAudioGain()));
     CheckBoxFlipSpec->setChecked(rx.isSpectrumFlipped());
 
     CheckBoxSaveAudioWave->setChecked(rx.isWriteWaveFile());
@@ -906,12 +902,6 @@ void systemevalDlg::OnCheckBoxMuteAudio()
 {
     /* Set parameter in working thread module */
     rx.MuteAudio(CheckBoxMuteAudio->isChecked());
-}
-
-void systemevalDlg::OnSliderAudioGain(int iDb)
-{
-    rx.SetAudioGain(iDb);
-    LabelAudioGainValue->setText(QString("+%1 dB").arg(iDb));
 }
 
 void systemevalDlg::OnCheckBoxReverb()

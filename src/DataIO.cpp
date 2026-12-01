@@ -82,7 +82,7 @@ void CReadData::InitInternal(CParameter& Parameters)
 /* Receiver ----------------------------------------------------------------- */
 CWriteData::CWriteData() :
     pSound(nullptr), /* Sound interface */
-    bMuteAudio(false), rAudioGain(1.0), iAudioGainDb(0), bDoWriteWaveFile(false),
+    bMuteAudio(false), bDoWriteWaveFile(false),
     bSoundBlocking(false), bNewSoundBlocking(false),
     eOutChanSel(CS_BOTH_BOTH), rMixNormConst(MIX_OUT_CHAN_NORM_CONST),
     iAudSampleRate(0), iNumSmpls4AudioSprectrum(0), iNumBlocksAvAudioSpec(0),
@@ -155,17 +155,6 @@ void CWriteData::ProcessDataInternal(CParameter& Parameters)
                 Real2Sample((rLeftChan + rRightChan) * rMixNormConst);
         }
         break;
-    }
-
-    if (iAudioGainDb != 0)
-    {
-        for (i = 0; i < iInputBlockSize; i++)
-        {
-            _REAL r = _REAL(vecsTmpAudData[i]) * rAudioGain;
-            if (r > 32767.0) r = 32767.0;
-            if (r < -32768.0) r = -32768.0;
-            vecsTmpAudData[i] = _SAMPLE(r);
-        }
     }
 
     if (bMuteAudio)
