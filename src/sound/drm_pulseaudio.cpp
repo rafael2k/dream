@@ -328,7 +328,7 @@ void CSoundInPulse::Init_HW()
     ss.rate = uint32_t(iSampleRate);
 
     /* record device */
-    recdevice = sCurrentDevice.c_str();
+    recdevice = sCurrentDevice.empty() ? nullptr : sCurrentDevice.c_str();
 
     if (pa_init(&pa_obj, APP_NAME(1, bBlockingRec)) != PA_OK)
     {
@@ -496,7 +496,9 @@ void CSoundOutPulse::Init_HW()
     ss.rate = uint32_t(iSampleRate);
 
     /* playback device */
-    playdevice = sCurrentDevice.c_str();
+    /* an empty name is not a device for PulseAudio (the connection fails and every write
+       then reports an error): only a null pointer means the default device */
+    playdevice = sCurrentDevice.empty() ? nullptr : sCurrentDevice.c_str();
 
     if (pa_init(&pa_obj, APP_NAME(0, bBlockingPlay)) != PA_OK)
     {
@@ -553,7 +555,7 @@ void CSoundOutPulse::Init_HW()
 /* Clear mute error flag */
 bMuteError = false;
 
-DEBUG_MSG("pulseaudio output device '%s', init done\n", playdevice);
+DEBUG_MSG("pulseaudio output device '%s', init done\n", playdevice ? playdevice : "(default)");
 }
 
 int CSoundOutPulse::Write_HW(void *playbuf, int size)
