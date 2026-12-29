@@ -400,8 +400,8 @@ protected:
     /* Buffers */
     CSingleBuffer<_COMPLEX> AMDataBuf;
     CSingleBuffer<_COMPLEX> AMSSDataBuf;
-    CSingleBuffer<_REAL> AMSSPhaseBuf;
-    CCyclicBuffer<_REAL> AMSSResPhaseBuf;
+    CSingleBuffer<_COMPLEX> AMSSPhaseBuf;
+    CCyclicBuffer<_COMPLEX> AMSSResPhaseBuf;
     CCyclicBuffer<_BINARY> AMSSBitsBuf;
 
     CCyclicBuffer<_COMPLEX> DemodDataBuf;

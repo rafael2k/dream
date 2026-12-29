@@ -293,7 +293,7 @@ fclose(pFile1);
 						/* Calculate frequency offset and set global parameter
 						   for offset */
 						Parameters.rFreqOffsetAcqui =
-							(_REAL) iMaxIndex / iFrAcFFTSize;
+							(_REAL) iMaxIndex / iFrAcFFTSize - 0.5;
 
 						/* Reset acquisition flag */
 						bAquisition = false;
@@ -406,8 +406,8 @@ void CFreqSyncAcq::InitInternal(CParameter& Parameters)
 	   Set start- and endpoint of search window for DC carrier after the
 	   correlation with the known pilot structure */
 	/* Normalize the desired position and window size which are in Hertz */
-	const _REAL rNormDesPos   = rCenterFreq < 0.0 ? 0.5 : rCenterFreq / iSampleRate * 2;
-	const _REAL rNormHalfWinSize = rWinSize < 0.0 ? 0.5 : rWinSize    / iSampleRate;
+	const _REAL rNormDesPos   = rCenterFreq < 0.0 ? 0.5 : 0.5 + rCenterFreq / iSampleRate;
+	const _REAL rNormHalfWinSize = rWinSize < 0.0 ? 0.5 : rWinSize / (2 * iSampleRate);
 
 	/* Length of the half of the spectrum of real input signal (the other half
 	   is the same because of the real input signal). We have to consider the

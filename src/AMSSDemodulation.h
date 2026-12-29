@@ -114,7 +114,7 @@ protected:
 
 
 /* AMSS phase demodulation module --------------------------------------------------- */
-class CAMSSPhaseDemod : public CReceiverModul<_COMPLEX, _REAL>
+class CAMSSPhaseDemod : public CReceiverModul<_COMPLEX, _COMPLEX>
 {
 public:
     CAMSSPhaseDemod() :
@@ -166,7 +166,7 @@ protected:
 
 
 /* AMSS decoding module --------------------------------------------------- */
-class CAMSSExtractBits : public CReceiverModul<_REAL, _BINARY>
+class CAMSSExtractBits : public CReceiverModul<_COMPLEX, _BINARY>
 {
 public:
     CAMSSExtractBits()

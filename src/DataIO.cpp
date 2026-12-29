@@ -666,7 +666,7 @@ void CWriteIQFile::ProcessDataInternal(CParameter& Parameters)
     /* Band-pass filter and mixer ------------------------------------------- */
     /* Copy CVector data in CMatlibVector */
     for (i = 0; i < iInputBlockSize; i++)
-        rvecInpTmp[i] = (*pvecInputData)[i];
+        rvecInpTmp[i] = real((*pvecInputData)[i]);
 
     /* Cut out a spectrum part of desired bandwidth */
     cvecHilbert = CComplexVector(

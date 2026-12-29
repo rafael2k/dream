@@ -80,10 +80,17 @@ void CAMDemodulation::ProcessDataInternal(CParameter& Parameters)
     Mixer.Process(cvecInpTmp);
 
     /* Cut out a spectrum part of desired bandwidth */
-    cvecHilbert = CComplexVector(
+    if (eDemodType == DT_LSB || eDemodType == DT_USB || eDemodType == DT_CW)
+    {
+        rvecDemod = (FftFilt(cvecBReal, Real(cvecInpTmp), rvecZReal, FftPlansHilFilt)
+                   - FftFilt(cvecBImag, Imag(cvecInpTmp), rvecZImag, FftPlansHilFilt)) * (CReal) 2.0;
+    }
+    else
+    {
+        cvecHilbert = CComplexVector(
                       FftFilt(cvecBReal, Real(cvecInpTmp), rvecZReal, FftPlansHilFilt),
                       FftFilt(cvecBReal, Imag(cvecInpTmp), rvecZImag, FftPlansHilFilt));
-
+    }
 
     /* Phase lock loop (PLL) ------------------------------------------------ */
     if (bPLLIsEnabled)
@@ -117,7 +124,7 @@ void CAMDemodulation::ProcessDataInternal(CParameter& Parameters)
     case DT_USB:
     case DT_CW:
         /* Make signal real and compensate for removed spectrum part */
-        rvecDemod = Real(cvecHilbert) * (CReal) 2.0;
+        /* Real part of complex band-pass output calculated above. */
         break;
 
     case DT_FM:
@@ -178,6 +185,7 @@ void CAMDemodulation::InitInternal(CParameter& Parameters)
 
     /* Init temporary vector for filter input and output */
     cvecInpTmp.Init(iSymbolBlockSize);
+    rvecDemod.Init(iSymbolBlockSize);
     cvecHilbert.Init(iSymbolBlockSize);
 
     /* Init old value needed for differentiation */

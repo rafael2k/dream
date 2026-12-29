@@ -230,10 +230,10 @@ CDRMReceiver::DemodulateDRM(bool& bEnoughData)
 
 	// TODO: fix
     /* Frequency synchronization acquisition -------------------- */
-    //if (FreqSyncAcq.ProcessData(Parameters, InpResBuf, FreqSyncAcqBuf))
-    //{
-    //    bEnoughData = true;
-    //}
+    if (FreqSyncAcq.ProcessData(Parameters, InpResBuf, FreqSyncAcqBuf))
+    {
+        bEnoughData = true;
+    }
 
     /* Time synchronization ------------------------------------- */
     if (TimeSync.ProcessData(Parameters, FreqSyncAcqBuf, TimeSyncBuf))
@@ -415,10 +415,10 @@ CDRMReceiver::DecodeAM(bool& bEnoughData)
 {
     // TODO: put back
     /* AMSS resampling */
-    //if (InputResample.ProcessData(Parameters, AMSSPhaseBuf, AMSSResPhaseBuf))
-    //{
-    //    bEnoughData = true;
-    //}
+    if (InputResample.ProcessData(Parameters, AMSSPhaseBuf, AMSSResPhaseBuf))
+    {
+        bEnoughData = true;
+    }
 
     /* AMSS bit extraction */
     if (AMSSExtractBits.
@@ -943,10 +943,10 @@ CDRMReceiver::process()
         if (WriteIQFile.IsRecording())
         {
 		// TODO: put back
-            //if (WriteIQFile.WriteData(Parameters, IQRecordDataBuf))
-            //{
-            //    bEnoughData = true;
-            //}
+            if (WriteIQFile.WriteData(Parameters, IQRecordDataBuf))
+            {
+                bEnoughData = true;
+            }
         }
 
         switch (eReceiverMode)

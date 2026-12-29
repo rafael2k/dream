@@ -230,20 +230,6 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
         }
     }
 
-    /* Flip spectrum if necessary ------------------------------------------- */
-// TODO: this only works for real signals.
-    if (bFippedSpectrum)
-    {
-        /* Since iOutputBlockSize is always even we can do some opt. here */
-        for (i = 0; i < iOutputBlockSize; i+=2)
-        {
-            /* We flip the spectrum by using the mirror spectrum at the negative
-               frequencys. If we shift by half of the sample frequency, we can
-               do the shift without the need of a Hilbert transformation */
-            (*pvecOutputData)[i] = -(*pvecOutputData)[i];
-        }
-    }
-
     /* Copy data in buffer for spectrum calculation */
     CVector<_COMPLEX> veccData(iInputBufferSize);
     for (int i=0; i<iInputBufferSize; i++)
@@ -258,6 +244,20 @@ void CReceiveData::ProcessDataInternal(CParameter& Parameters)
 
     for (int i=0; i<iOutputBlockSize; i++)
       (*pvecOutputData)[i] = _COMPLEX(vecf_Y_re[i], vecf_Y_im[i]);
+
+    /* Flip spectrum if necessary ------------------------------------------- */
+// TODO: this only works for real signals.
+    if (bFippedSpectrum)
+    {
+        /* Since iOutputBlockSize is always even we can do some opt. here */
+        for (i = 0; i < iOutputBlockSize; i+=2)
+        {
+            /* We flip the spectrum by using the mirror spectrum at the negative
+               frequencys. If we shift by half of the sample frequency, we can
+               do the shift without the need of a Hilbert transformation */
+            (*pvecOutputData)[i] = -(*pvecOutputData)[i];
+        }
+    }
 
     /* Update level meter */
     SignalLevelMeter.Update((*pvecOutputData));

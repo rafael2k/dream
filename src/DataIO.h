@@ -296,7 +296,7 @@ protected:
 };
 
 
-class CWriteIQFile : public CReceiverModul<_REAL, _REAL>
+class CWriteIQFile : public CReceiverModul<_COMPLEX, _REAL>
 {
 public:
     CWriteIQFile();

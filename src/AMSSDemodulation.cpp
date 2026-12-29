@@ -40,14 +40,16 @@ void CAMSSPhaseDemod::ProcessDataInternal(CParameter&)
 
     /* Frequency offset estimation */
     // Reinstate
-    //if (FreqOffsAcq.Run(*pvecInputData))
-    //    SetNormCurMixFreqOffs(FreqOffsAcq.GetCurResult());
+    CVector<_REAL> realIF(iInputBlockSize);
+    for (i = 0; i < iInputBlockSize; ++i) realIF[i] = real((*pvecInputData)[i]);
+    if (FreqOffsAcq.Run(realIF))
+        SetNormCurMixFreqOffs(FreqOffsAcq.GetCurResult());
 
     /* Band-pass filter and mixer ------------------------------------------- */
     /* Copy CVector data in CMatlibVector */
     // TODO: do the same as in AM Demod
-    //for (i = 0; i < iInputBlockSize; i++)
-    //    rvecInpTmp[i] = (*pvecInputData)[i];
+    for (i = 0; i < iInputBlockSize; i++)
+        rvecInpTmp[i] = realIF[i];
 
     /* Cut out a spectrum part of desired bandwidth */
     cvecHilbert = CComplexVector(
@@ -215,7 +217,7 @@ void CAMSSExtractBits::ProcessDataInternal(CParameter& Parameters)
     /* Decimate 4 to 1 to get 12kHz (approx) samples (AMSS is well oversampled and has already been filtered) */
     for (i = 0; i < iInputBlockSize/4; i++)
     {
-        rvecInpTmp[i] = (*pvecInputData)[i*4];
+        rvecInpTmp[i] = real((*pvecInputData)[i*4]);
     }
 
     /* Differentiate over bi-phase bit period */
